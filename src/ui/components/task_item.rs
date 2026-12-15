@@ -19,17 +19,21 @@ pub struct TaskItemProps<'a> {
 }
 
 #[component]
-pub fn TaskItem<'a>(props: &TaskItemProps<'a>) -> impl Into<AnyElement<'a>> {
+pub fn TaskItem<'a>(hooks: Hooks, props: &TaskItemProps<'a>) -> impl Into<AnyElement<'a>> {
     let Some(task) = props.task else {
         return element!(Fragment).into_any();
     };
 
+    let layout = hooks.use_context::<TaskLayoutContext>();
     let details = props.options.detailed.then(|| element!(TaskDetails(task)));
 
     element! {
-        View(flex_direction: FlexDirection::Column) {
-            TaskText(task, options: props.options)
-            #(details)
+        View(flex_direction: FlexDirection::Row, gap: 1) {
+            Id(id: &task.uuid, length: layout.task_id_len, width: layout.id_width)
+            View(flex_direction: FlexDirection::Column) {
+                TaskText(task, options: props.options)
+                #(details)
+            }
         }
     }
     .into_any()
@@ -42,16 +46,13 @@ struct TaskTextProps<'a> {
 }
 
 #[component]
-fn TaskText<'a>(hooks: Hooks, props: &TaskTextProps<'a>) -> impl Into<AnyElement<'a>> {
+fn TaskText<'a>(props: &TaskTextProps<'a>) -> impl Into<AnyElement<'a>> {
     let Some(task) = props.task else {
         return element!(Fragment).into_any();
     };
 
-    let layout = hooks.use_context::<TaskLayoutContext>();
-
     element! {
         View(flex_direction: FlexDirection::Row, gap: 1) {
-            Id(id: &task.uuid, length: layout.task_id_len, width: layout.id_width)
             Text(content: checkbox_str(task), color: Color::DarkGrey)
             TaskLine(task, options: props.options)
         }
@@ -65,7 +66,7 @@ struct TaskDetailProps<'a> {
 }
 
 #[component]
-fn TaskDetails<'a>(hooks: Hooks, props: &TaskDetailProps<'a>) -> impl Into<AnyElement<'a>> {
+fn TaskDetails<'a>(props: &TaskDetailProps<'a>) -> impl Into<AnyElement<'a>> {
     let Some(task) = props.task else {
         return element!(Fragment).into_any();
     };
@@ -77,28 +78,16 @@ fn TaskDetails<'a>(hooks: Hooks, props: &TaskDetailProps<'a>) -> impl Into<AnyEl
         return element!(Fragment).into_any();
     }
 
-    let notes_view = (!notes.is_empty()).then(|| {
-        let width = hooks.use_context::<TaskLayoutContext>().id_width;
-        let id_column = (width > 0).then(|| element! { View(width: width as u32) {} });
-
-        element! {
-            View(flex_direction: FlexDirection::Row, gap: 1) {
-                #(id_column)
-                DetailsContainer(continues: has_checklist) {
-                    Text(content: notes, color: Color::DarkGrey)
-                }
-            }
-        }
-    });
-
-    let checklist = has_checklist.then(|| {
-        element! { CheckList(items: task.checklist_items.as_slice()) }
-    });
+    let notes = (!notes.is_empty()).then(|| element!(Text(content: notes, color: Color::DarkGrey)));
+    let checklist =
+        has_checklist.then(|| element!(CheckList(items: task.checklist_items.as_slice())));
 
     element! {
-        View(flex_direction: FlexDirection::Column) {
-            #(notes_view)
-            #(checklist)
+        DetailsContainer {
+            View(flex_direction: FlexDirection::Column, gap: 1) {
+                #(notes)
+                #(checklist)
+            }
         }
     }
     .into_any()
