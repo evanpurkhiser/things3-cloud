@@ -101,15 +101,6 @@ pub(super) struct TaskRowLayout {
     pub checklist_ids: HashMap<ThingsId, String>,
 }
 
-impl TaskRowLayout {
-    pub fn notes_indent(&self) -> u32 {
-        match self.id_width {
-            0 => 0,
-            width => width as u32 + 1,
-        }
-    }
-}
-
 #[derive(Default, Props)]
 struct TaskRowProps<'a> {
     task: Option<&'a Task>,

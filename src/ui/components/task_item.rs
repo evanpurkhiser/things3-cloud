@@ -63,12 +63,15 @@ fn TaskDetails<'a>(hooks: Hooks, props: &TaskDetailsProps<'a>) -> impl Into<AnyE
         return element!(Fragment).into_any();
     }
 
-    let notes_indent = hooks
-        .try_use_context::<TaskRowLayout>()
-        .map_or(0, |layout| layout.notes_indent());
     let notes_view = (!notes.is_empty()).then(|| {
+        let id_column = hooks
+            .try_use_context::<TaskRowLayout>()
+            .filter(|layout| layout.id_width > 0)
+            .map(|layout| element! { View(width: layout.id_width as u32) {} });
+
         element! {
-            View(padding_left: notes_indent) {
+            View(flex_direction: FlexDirection::Row, gap: 1) {
+                #(id_column)
                 DetailsContainer(continues: has_checklist) {
                     Text(content: notes, color: Color::DarkGrey)
                 }
