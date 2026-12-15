@@ -58,14 +58,7 @@ fn TaskText<'a>(props: &TaskTextProps<'a>) -> impl Into<AnyElement<'a>> {
     element! {
         View(flex_direction: FlexDirection::Row, gap: 1) {
             Text(content: checkbox_str(task), color: Color::DarkGrey)
-            TaskLine(
-                task: task,
-                show_today_markers: props.options.show_today_markers,
-                show_staged_today_marker: props.options.show_staged_today_marker,
-                show_tags: true,
-                show_project: props.options.show_project,
-                show_area: props.options.show_area,
-            )
+            TaskLine(task, options: props.options)
         }
     }
     .into_any()
