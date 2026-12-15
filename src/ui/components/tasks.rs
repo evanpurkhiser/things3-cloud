@@ -2,7 +2,7 @@ use iocraft::prelude::*;
 
 use crate::{
     store::Task,
-    ui::components::{project_item::ProjectItem, task_item::TaskItem},
+    ui::components::{checklist, project_item::ProjectItem, task_item::TaskItem},
     wire::task::TaskType,
 };
 
@@ -24,28 +24,50 @@ pub struct TaskListProps<'a> {
 
 #[component]
 pub fn TaskList<'a>(props: &TaskListProps<'a>) -> impl Into<AnyElement<'a>> {
-    let items = props.items.iter().map(|item| match item.item_type {
-        TaskType::Todo => element! {
-            TaskItem(
-                task: *item,
-                options: props.options,
-                id_prefix_len: props.id_prefix_len,
-            )
-        }
-        .into_any(),
-        TaskType::Project => element! {
-            ProjectItem(
-                project: *item,
-                options: props.options,
-                id_prefix_len: props.id_prefix_len,
-            )
-        }
-        .into_any(),
-        _ => element!(Fragment).into_any(),
-    });
+    let rows = props.items.iter().map(|&task| (task, props.options));
+    let items = task_rows(rows, props.id_prefix_len);
 
     element! {
         View(flex_direction: FlexDirection::Column) { #(items) }
     }
     .into_any()
+}
+
+/// Checklist IDs are unique within their task. Align their connectors with
+/// the task markers by reserving the widest visible prefix in the list.
+pub(crate) fn task_rows<'a>(
+    rows: impl Iterator<Item = (&'a Task, TaskOptions)>,
+    id_prefix_len: usize,
+) -> impl Iterator<Item = AnyElement<'a>> {
+    let rows = rows
+        .map(|(task, options)| {
+            let checklist_prefix_len =
+                if id_prefix_len > 0 && options.detailed && task.item_type == TaskType::Todo {
+                    checklist::prefix_len(&task.checklist_items)
+                } else {
+                    0
+                };
+
+            (task, options, checklist_prefix_len)
+        })
+        .collect::<Vec<_>>();
+
+    let id_prefix_len = rows
+        .iter()
+        .map(|(_, _, len)| *len)
+        .fold(id_prefix_len, usize::max);
+
+    rows.into_iter().map(
+        move |(task, options, checklist_prefix_len)| match task.item_type {
+            TaskType::Todo => element! {
+                TaskItem(task, options, id_prefix_len, checklist_prefix_len)
+            }
+            .into_any(),
+            TaskType::Project => element! {
+                ProjectItem(project: task, options, id_prefix_len)
+            }
+            .into_any(),
+            _ => element!(Fragment).into_any(),
+        },
+    )
 }

@@ -6,17 +6,13 @@ use iocraft::prelude::*;
 use crate::{
     common::ICONS,
     store::{Task, ThingsStore},
-    ui::components::{deadline_badge::DeadlineBadge, tags_badge::TagsBadge},
+    ui::components::{deadline_badge::DeadlineBadge, tags_badge::TagsBadge, tasks::TaskOptions},
 };
 
 #[derive(Default, Props)]
 pub struct TaskLineProps<'a> {
     pub task: Option<&'a Task>,
-    pub show_today_markers: bool,
-    pub show_staged_today_marker: bool,
-    pub show_tags: bool,
-    pub show_project: bool,
-    pub show_area: bool,
+    pub options: TaskOptions,
 }
 
 #[component]
@@ -28,89 +24,67 @@ pub fn TaskLine<'a>(hooks: Hooks, props: &TaskLineProps<'a>) -> impl Into<AnyEle
     let store = hooks.use_context::<Arc<ThingsStore>>().clone();
     let today = *hooks.use_context::<DateTime<Utc>>();
 
-    let leading = vec![
-        marker_element(
-            task,
-            &today,
-            props.show_today_markers,
-            props.show_staged_today_marker,
-        ),
-        title_element(task),
-    ];
-
-    let tags = if props.show_tags {
-        element! { TagsBadge(tags: task.tags.clone()) }.into_any()
+    let marker = task_marker(task, &today, props.options)
+        .map(|(content, color)| element!(Text(content, color)));
+    let context = task_context(task, &store, props.options)
+        .map(|content| element!(Text(content, color: Color::DarkGrey)));
+    let (title, color) = if task.title.trim().is_empty() {
+        ("(untitled)", Some(Color::DarkGrey))
     } else {
-        element!(Fragment).into_any()
+        (task.title.as_str(), None)
     };
-
-    let context = vec![
-        tags,
-        context_element(task, store.as_ref(), props.show_project, props.show_area),
-        element! { DeadlineBadge(deadline: task.deadline) }.into_any(),
-    ];
 
     element! {
         View(flex_direction: FlexDirection::Row, gap: 2) {
-            View(flex_direction: FlexDirection::Row, gap: 1) { #(leading) }
-            View(flex_direction: FlexDirection::Row, gap: 1) { #(context) }
+            View(flex_direction: FlexDirection::Row, gap: 1) {
+                #(marker)
+                Text(content: title, color)
+            }
+            View(flex_direction: FlexDirection::Row, gap: 1) {
+                TagsBadge(tags: task.tags.clone())
+                #(context)
+                DeadlineBadge(deadline: task.deadline)
+            }
         }
     }
     .into_any()
 }
 
-fn marker_element<'a>(
+fn task_marker(
     task: &Task,
     today: &DateTime<Utc>,
-    show_today_markers: bool,
-    show_staged_today_marker: bool,
-) -> AnyElement<'a> {
-    if show_today_markers {
-        if task.evening {
-            return element! { Text(content: ICONS.evening, color: Color::Blue) }.into_any();
-        }
-        if task.is_today(today) {
-            return element! { Text(content: ICONS.today, color: Color::Yellow) }.into_any();
-        }
+    options: TaskOptions,
+) -> Option<(&'static str, Color)> {
+    if options.show_today_markers && task.evening {
+        return Some((ICONS.evening, Color::Blue));
     }
 
-    if show_staged_today_marker && task.is_staged_for_today(today) {
-        return element! { Text(content: ICONS.today_staged, color: Color::Yellow) }.into_any();
+    if options.show_today_markers && task.is_today(today) {
+        return Some((ICONS.today, Color::Yellow));
     }
 
-    element!(Fragment).into_any()
+    if options.show_staged_today_marker && task.is_staged_for_today(today) {
+        return Some((ICONS.today_staged, Color::Yellow));
+    }
+
+    None
 }
 
-fn title_element<'a>(task: &Task) -> AnyElement<'a> {
-    if task.title.trim().is_empty() {
-        return element!(Text(content: "(untitled)", color: Color::DarkGrey)).into_any();
+fn task_context(task: &Task, store: &ThingsStore, options: TaskOptions) -> Option<String> {
+    if options.show_project
+        && !task.is_project()
+        && let Some(project) = store.effective_project_uuid(task)
+    {
+        let title = store.resolve_project_title(&project);
+        return Some(format!("[{} {title}]", ICONS.project));
     }
 
-    let content = task.title.clone();
-    element!(Text(content: content)).into_any()
-}
-
-fn context_element<'a>(
-    task: &Task,
-    store: &ThingsStore,
-    show_project: bool,
-    show_area: bool,
-) -> AnyElement<'a> {
-    if show_project && let Some(proj) = store.effective_project_uuid(task) {
-        let title = store.resolve_project_title(&proj);
-        return element! {
-            Text(content: format!("[{} {}]", ICONS.project, title), color: Color::DarkGrey)
-        }
-        .into_any();
-    }
-
-    if show_area && let Some(area) = store.effective_area_uuid(task) {
+    if options.show_area
+        && let Some(area) = store.effective_area_uuid(task)
+    {
         let title = store.resolve_area_title(&area);
-        return element! {
-            Text(content: format!("[{} {}]", ICONS.area, title), color: Color::DarkGrey)
-        }
-        .into_any();
+        return Some(format!("[{} {title}]", ICONS.area));
     }
 
-    element!(Fragment).into_any()
+    None
 }

@@ -6,7 +6,8 @@ use crate::{
     common::ICONS,
     store::{Task, ThingsStore},
     ui::components::{
-        empty_text::EmptyText, project_item::ProjectItem, task_item::TaskItem, tasks::TaskOptions,
+        empty_text::EmptyText,
+        tasks::{TaskOptions, task_rows},
     },
 };
 
@@ -41,43 +42,29 @@ pub fn FindView<'a>(hooks: Hooks, props: &FindViewProps<'a>) -> impl Into<AnyEle
     let count = props.rows.len();
     let label = if count == 1 { "task" } else { "tasks" };
 
-    let mut body: Vec<AnyElement<'a>> = Vec::new();
-    for row in &props.rows {
+    let rows = props.rows.iter().map(|row| {
         let options = TaskOptions {
             detailed: props.detailed || row.force_detailed,
             show_project: true,
-            show_area: false,
             show_today_markers: true,
-            show_staged_today_marker: false,
+            ..Default::default()
         };
-        let line = if row.task.is_project() {
-            element! {
-                View(flex_direction: FlexDirection::Column, padding_left: 2) {
-                    ProjectItem(project: row.task, options, id_prefix_len)
-                }
-            }
-            .into_any()
-        } else {
-            element! {
-                View(flex_direction: FlexDirection::Column, padding_left: 2) {
-                    TaskItem(task: row.task, options, id_prefix_len)
-                }
-            }
-            .into_any()
-        };
-        body.push(line);
-    }
+
+        (row.task, options)
+    });
+    let body = task_rows(rows, id_prefix_len);
 
     element! {
-        View(flex_direction: FlexDirection::Column) {
+        View(flex_direction: FlexDirection::Column, gap: 1) {
             Text(
                 content: format!("{} Find  ({} {})", ICONS.find, count, label),
                 wrap: TextWrap::NoWrap,
                 color: Color::Cyan,
                 weight: Weight::Bold,
             )
-            Text(content: "", wrap: TextWrap::NoWrap)
-            #(body)
+            View(flex_direction: FlexDirection::Column, padding_left: 2) {
+                #(body)
+            }
         }
     }
     .into_any()

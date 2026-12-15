@@ -10,6 +10,7 @@ use iocraft::prelude::*;
 
 #[derive(Props, Default)]
 pub struct DetailsContainerProps<'a> {
+    pub continues: bool,
     pub children: Vec<AnyElement<'a>>,
 }
 
@@ -18,7 +19,7 @@ pub fn DetailsContainer<'a>(props: &mut DetailsContainerProps<'a>) -> impl Into<
     let border = BorderCharacters {
         top_left: ' ',
         top_right: ' ',
-        bottom_left: '└',
+        bottom_left: if props.continues { '│' } else { '└' },
         bottom_right: ' ',
         left: '│',
         right: ' ',
@@ -34,7 +35,7 @@ pub fn DetailsContainer<'a>(props: &mut DetailsContainerProps<'a>) -> impl Into<
                 border_edges: Some(Edges::Left | Edges::Bottom),
                 border_color: Color::DarkGrey,
             ) {}
-            View(flex_direction: FlexDirection::Column) {
+            View(flex_direction: FlexDirection::Column, padding_bottom: u32::from(props.continues)) {
                 #(props.children.iter_mut())
             }
         }
