@@ -25,54 +25,80 @@ pub fn TaskItem<'a>(props: &TaskItemProps<'a>) -> impl Into<AnyElement<'a>> {
 
     let summary = element! {
         View(flex_direction: FlexDirection::Row, gap: 1) {
+            Id(id: &task.uuid, length: props.id_prefix_len)
             Text(content: checkbox_str(task), color: Color::DarkGrey)
-            TaskLine(task: task, options: props.options)
+            TaskLine(task, options: props.options)
         }
     };
 
+    if !props.options.detailed {
+        return summary.into_any();
+    }
+
+    element! {
+        View(flex_direction: FlexDirection::Column) {
+            #(summary)
+            TaskDetails(
+                task,
+                id_prefix_len: props.id_prefix_len,
+                checklist_prefix_len: props.checklist_prefix_len,
+            )
+        }
+    }
+    .into_any()
+}
+
+#[derive(Default, Props)]
+struct TaskDetailsProps<'a> {
+    task: Option<&'a Task>,
+    id_prefix_len: usize,
+    checklist_prefix_len: usize,
+}
+
+#[component]
+fn TaskDetails<'a>(props: &TaskDetailsProps<'a>) -> impl Into<AnyElement<'a>> {
+    let Some(task) = props.task else {
+        return element!(Fragment).into_any();
+    };
+
     let notes = task.notes.as_deref().unwrap_or("").trim();
-    let has_checklist = props.options.detailed && !task.checklist_items.is_empty();
-    let details = (props.options.detailed && !notes.is_empty()).then(|| {
+    let has_checklist = !task.checklist_items.is_empty();
+
+    if notes.is_empty() && !has_checklist {
+        return element!(Fragment).into_any();
+    }
+
+    let notes_indent = match props.id_prefix_len {
+        0 => 0,
+        width => width as u32 + 1,
+    };
+    let notes_view = (!notes.is_empty()).then(|| {
         element! {
-            DetailsContainer(continues: has_checklist) {
-                Text(content: notes, color: Color::DarkGrey)
+            View(padding_left: notes_indent) {
+                DetailsContainer(continues: has_checklist) {
+                    Text(content: notes, color: Color::DarkGrey)
+                }
             }
         }
     });
 
-    let body = element! {
-        View(flex_direction: FlexDirection::Column) {
-            #(summary)
-            #(details)
-        }
-    };
-
-    let row = element! {
-        View(flex_direction: FlexDirection::Row, gap: 1) {
-            Id(id: &task.uuid, length: props.id_prefix_len)
-            #(body)
-        }
-    };
-
-    if !has_checklist {
-        return row.into_any();
-    }
-
-    let padding = props
+    let checklist_indent = props
         .id_prefix_len
         .saturating_sub(props.checklist_prefix_len);
-    let checklist = element! {
-        View(padding_left: padding as u32) {
-            CheckList(
-                items: task.checklist_items.as_slice(),
-                id_prefix_len: props.checklist_prefix_len,
-            )
+    let checklist = has_checklist.then(|| {
+        element! {
+            View(padding_left: checklist_indent as u32) {
+                CheckList(
+                    items: task.checklist_items.as_slice(),
+                    id_prefix_len: props.checklist_prefix_len,
+                )
+            }
         }
-    };
+    });
 
     element! {
         View(flex_direction: FlexDirection::Column) {
-            #(row)
+            #(notes_view)
             #(checklist)
         }
     }
