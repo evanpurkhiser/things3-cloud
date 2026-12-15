@@ -51,17 +51,15 @@ fn ProjectText<'a>(props: &ProjectTextProps<'a>) -> impl Into<AnyElement<'a>> {
         return element!(Fragment).into_any();
     };
 
+    let options = TaskOptions {
+        show_project: false,
+        ..props.options
+    };
+
     element! {
         View(flex_direction: FlexDirection::Row, gap: 1) {
             ProgressBadge(project)
-            TaskLine(
-                task: project,
-                show_today_markers: props.options.show_today_markers,
-                show_staged_today_marker: props.options.show_staged_today_marker,
-                show_tags: true,
-                show_project: false,
-                show_area: props.options.show_area,
-            )
+            TaskLine(task: project, options)
         }
     }
     .into_any()
