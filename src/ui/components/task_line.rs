@@ -24,67 +24,72 @@ pub fn TaskLine<'a>(hooks: Hooks, props: &TaskLineProps<'a>) -> impl Into<AnyEle
     let store = hooks.use_context::<Arc<ThingsStore>>().clone();
     let today = *hooks.use_context::<DateTime<Utc>>();
 
-    let marker = task_marker(task, &today, props.options)
-        .map(|(content, color)| element!(Text(content, color)));
-    let context = task_context(task, &store, props.options)
-        .map(|content| element!(Text(content, color: Color::DarkGrey)));
-    let (title, color) = if task.title.trim().is_empty() {
-        ("(untitled)", Some(Color::DarkGrey))
-    } else {
-        (task.title.as_str(), None)
-    };
+    let leading = vec![
+        marker_element(task, &today, props.options),
+        title_element(task),
+    ];
+
+    let context = vec![
+        element! { TagsBadge(tags: task.tags.clone()) }.into_any(),
+        context_element(task, store.as_ref(), props.options),
+        element! { DeadlineBadge(deadline: task.deadline) }.into_any(),
+    ];
 
     element! {
         View(flex_direction: FlexDirection::Row, gap: 2) {
-            View(flex_direction: FlexDirection::Row, gap: 1) {
-                #(marker)
-                Text(content: title, color)
-            }
-            View(flex_direction: FlexDirection::Row, gap: 1) {
-                TagsBadge(tags: task.tags.clone())
-                #(context)
-                DeadlineBadge(deadline: task.deadline)
-            }
+            View(flex_direction: FlexDirection::Row, gap: 1) { #(leading) }
+            View(flex_direction: FlexDirection::Row, gap: 1) { #(context) }
         }
     }
     .into_any()
 }
 
-fn task_marker(
-    task: &Task,
-    today: &DateTime<Utc>,
-    options: TaskOptions,
-) -> Option<(&'static str, Color)> {
-    if options.show_today_markers && task.evening {
-        return Some((ICONS.evening, Color::Blue));
-    }
-
-    if options.show_today_markers && task.is_today(today) {
-        return Some((ICONS.today, Color::Yellow));
+fn marker_element<'a>(task: &Task, today: &DateTime<Utc>, options: TaskOptions) -> AnyElement<'a> {
+    if options.show_today_markers {
+        if task.evening {
+            return element! { Text(content: ICONS.evening, color: Color::Blue) }.into_any();
+        }
+        if task.is_today(today) {
+            return element! { Text(content: ICONS.today, color: Color::Yellow) }.into_any();
+        }
     }
 
     if options.show_staged_today_marker && task.is_staged_for_today(today) {
-        return Some((ICONS.today_staged, Color::Yellow));
+        return element! { Text(content: ICONS.today_staged, color: Color::Yellow) }.into_any();
     }
 
-    None
+    element!(Fragment).into_any()
 }
 
-fn task_context(task: &Task, store: &ThingsStore, options: TaskOptions) -> Option<String> {
+fn title_element<'a>(task: &Task) -> AnyElement<'a> {
+    if task.title.trim().is_empty() {
+        return element!(Text(content: "(untitled)", color: Color::DarkGrey)).into_any();
+    }
+
+    let content = task.title.clone();
+    element!(Text(content: content)).into_any()
+}
+
+fn context_element<'a>(task: &Task, store: &ThingsStore, options: TaskOptions) -> AnyElement<'a> {
     if options.show_project
-        && !task.is_project()
-        && let Some(project) = store.effective_project_uuid(task)
+        && let Some(proj) = store.effective_project_uuid(task)
     {
-        let title = store.resolve_project_title(&project);
-        return Some(format!("[{} {title}]", ICONS.project));
+        let title = store.resolve_project_title(&proj);
+        return element! {
+            Text(content: format!("[{} {}]", ICONS.project, title), color: Color::DarkGrey)
+        }
+        .into_any();
     }
 
     if options.show_area
         && let Some(area) = store.effective_area_uuid(task)
     {
         let title = store.resolve_area_title(&area);
-        return Some(format!("[{} {title}]", ICONS.area));
+        return element! {
+            Text(content: format!("[{} {}]", ICONS.area, title), color: Color::DarkGrey)
+        }
+        .into_any();
     }
 
-    None
+    element!(Fragment).into_any()
 }

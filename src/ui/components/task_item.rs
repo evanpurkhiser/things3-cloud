@@ -19,40 +19,53 @@ pub struct TaskItemProps<'a> {
 }
 
 #[component]
-pub fn TaskItem<'a>(hooks: Hooks, props: &TaskItemProps<'a>) -> impl Into<AnyElement<'a>> {
+pub fn TaskItem<'a>(props: &TaskItemProps<'a>) -> impl Into<AnyElement<'a>> {
     let Some(task) = props.task else {
         return element!(Fragment).into_any();
     };
 
-    let layout = hooks.use_context::<TaskLayoutContext>();
-    let summary = element! {
-        View(flex_direction: FlexDirection::Row, gap: 1) {
-            Id(id: &task.uuid, length: layout.task_id_len, width: layout.id_width)
-            Text(content: checkbox_str(task), color: Color::DarkGrey)
-            TaskLine(task, options: props.options)
-        }
-    };
-
-    if !props.options.detailed {
-        return summary.into_any();
-    }
+    let details = props.options.detailed.then(|| element!(TaskDetails(task)));
 
     element! {
         View(flex_direction: FlexDirection::Column) {
-            #(summary)
-            TaskDetails(task)
+            TaskText(task, options: props.options)
+            #(details)
         }
     }
     .into_any()
 }
 
 #[derive(Default, Props)]
-struct TaskDetailsProps<'a> {
-    task: Option<&'a Task>,
+struct TaskTextProps<'a> {
+    pub task: Option<&'a Task>,
+    pub options: TaskOptions,
 }
 
 #[component]
-fn TaskDetails<'a>(hooks: Hooks, props: &TaskDetailsProps<'a>) -> impl Into<AnyElement<'a>> {
+fn TaskText<'a>(hooks: Hooks, props: &TaskTextProps<'a>) -> impl Into<AnyElement<'a>> {
+    let Some(task) = props.task else {
+        return element!(Fragment).into_any();
+    };
+
+    let layout = hooks.use_context::<TaskLayoutContext>();
+
+    element! {
+        View(flex_direction: FlexDirection::Row, gap: 1) {
+            Id(id: &task.uuid, length: layout.task_id_len, width: layout.id_width)
+            Text(content: checkbox_str(task), color: Color::DarkGrey)
+            TaskLine(task, options: props.options)
+        }
+    }
+    .into_any()
+}
+
+#[derive(Default, Props)]
+struct TaskDetailProps<'a> {
+    pub task: Option<&'a Task>,
+}
+
+#[component]
+fn TaskDetails<'a>(hooks: Hooks, props: &TaskDetailProps<'a>) -> impl Into<AnyElement<'a>> {
     let Some(task) = props.task else {
         return element!(Fragment).into_any();
     };

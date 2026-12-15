@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use iocraft::prelude::*;
 
@@ -7,7 +7,7 @@ use crate::{
     store::{Task, ThingsStore},
     ui::components::{
         empty_text::EmptyText,
-        tasks::{TaskOptions, TaskRowSpec, task_rows},
+        tasks::{TaskList, TaskOptions},
     },
 };
 
@@ -34,27 +34,26 @@ pub fn FindView<'a>(hooks: Hooks, props: &FindViewProps<'a>) -> impl Into<AnyEle
     let ids = props
         .rows
         .iter()
-        .map(|row| row.task.uuid.clone())
+        .map(|row| &row.task.uuid)
         .collect::<Vec<_>>();
     let id_prefix_len = store.unique_prefix_length(&ids);
 
     let count = props.rows.len();
     let label = if count == 1 { "task" } else { "tasks" };
 
-    let rows = props.rows.iter().map(|row| {
-        let options = TaskOptions {
-            detailed: props.detailed || row.force_detailed,
-            show_project: true,
-            show_today_markers: true,
-            ..Default::default()
-        };
-
-        TaskRowSpec {
-            task: row.task,
-            options,
-        }
-    });
-    let body = task_rows(rows, id_prefix_len);
+    let items = props.rows.iter().map(|row| row.task).collect::<Vec<_>>();
+    let expanded_ids = props
+        .rows
+        .iter()
+        .filter(|row| row.force_detailed)
+        .map(|row| &row.task.uuid)
+        .collect::<HashSet<_>>();
+    let options = TaskOptions {
+        detailed: props.detailed,
+        show_project: true,
+        show_today_markers: true,
+        ..Default::default()
+    };
 
     element! {
         View(flex_direction: FlexDirection::Column, gap: 1) {
@@ -65,7 +64,7 @@ pub fn FindView<'a>(hooks: Hooks, props: &FindViewProps<'a>) -> impl Into<AnyEle
                 weight: Weight::Bold,
             )
             View(flex_direction: FlexDirection::Column, padding_left: 2) {
-                #(body)
+                TaskList(items, expanded_ids, id_prefix_len, options)
             }
         }
     }

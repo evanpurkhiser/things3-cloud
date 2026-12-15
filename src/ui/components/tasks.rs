@@ -1,7 +1,9 @@
+use std::collections::HashSet;
+
 use iocraft::prelude::*;
 
 use crate::{
-    ids::matching::longest_shortest_unique_prefix_len,
+    ids::{ThingsId, matching::longest_shortest_unique_prefix_len},
     store::Task,
     ui::components::{project_item::ProjectItem, task_item::TaskItem},
     wire::task::TaskType,
@@ -19,26 +21,8 @@ pub struct TaskOptions {
 #[derive(Default, Props)]
 pub struct TaskListProps<'a> {
     pub items: Vec<&'a Task>,
+    pub expanded_ids: HashSet<&'a ThingsId>,
     pub id_prefix_len: usize,
-    pub options: TaskOptions,
-}
-
-#[component]
-pub fn TaskList<'a>(props: &TaskListProps<'a>) -> impl Into<AnyElement<'a>> {
-    let rows = props.items.iter().map(|&task| TaskRowSpec {
-        task,
-        options: props.options,
-    });
-    let items = task_rows(rows, props.id_prefix_len);
-
-    element! {
-        View(flex_direction: FlexDirection::Column) { #(items) }
-    }
-    .into_any()
-}
-
-pub(crate) struct TaskRowSpec<'a> {
-    pub task: &'a Task,
     pub options: TaskOptions,
 }
 
@@ -48,36 +32,37 @@ pub(super) struct TaskLayoutContext {
     pub checklist_id_len: usize,
 }
 
-// Task prefixes are shared across the group. Each checklist resolves its
-// own prefixes, but all visible rows share the same column width.
-pub(crate) fn task_rows<'a>(
-    rows: impl Iterator<Item = TaskRowSpec<'a>>,
-    task_id_len: usize,
-) -> impl Iterator<Item = AnyElement<'a>> {
-    let rows = rows
-        .map(|row| {
-            let length = row.checklist_id_len(task_id_len > 0);
-            (row, length)
+#[component]
+pub fn TaskList<'a>(props: &TaskListProps<'a>) -> impl Into<AnyElement<'a>> {
+    let task_id_len = props.id_prefix_len;
+    let rows = props
+        .items
+        .iter()
+        .map(|&task| {
+            let options = TaskOptions {
+                detailed: props.options.detailed || props.expanded_ids.contains(&task.uuid),
+                ..props.options
+            };
+            let length = checklist_id_len(task, options.detailed && task_id_len > 0);
+            (task, options, length)
         })
         .collect::<Vec<_>>();
 
+    // Each checklist has its own prefix length, but all rows share one ID column.
     let id_width = rows
         .iter()
-        .map(|(_, len)| *len)
+        .map(|(_, _, length)| *length)
         .fold(task_id_len, usize::max);
 
-    rows.into_iter().map(move |(row, checklist_id_len)| {
+    let items = rows.into_iter().map(|(task, options, checklist_id_len)| {
         let layout = TaskLayoutContext {
             id_width,
             task_id_len,
             checklist_id_len,
         };
-
-        let item = match row.task.item_type {
-            TaskType::Todo => element!(TaskItem(task: row.task, options: row.options)).into_any(),
-            TaskType::Project => {
-                element!(ProjectItem(project: row.task, options: row.options)).into_any()
-            }
+        let item = match task.item_type {
+            TaskType::Todo => element!(TaskItem(task, options)).into_any(),
+            TaskType::Project => element!(ProjectItem(project: task, options)).into_any(),
             _ => return element!(Fragment).into_any(),
         };
 
@@ -85,21 +70,23 @@ pub(crate) fn task_rows<'a>(
             ContextProvider(value: Context::owned(layout)) { #(item) }
         }
         .into_any()
-    })
+    });
+
+    element! {
+        View(flex_direction: FlexDirection::Column) { #(items) }
+    }
+    .into_any()
 }
 
-impl TaskRowSpec<'_> {
-    fn checklist_id_len(&self, show_ids: bool) -> usize {
-        if !show_ids || !self.options.detailed || self.task.item_type != TaskType::Todo {
-            return 0;
-        }
-
-        let ids = self
-            .task
-            .checklist_items
-            .iter()
-            .map(|item| item.uuid.clone())
-            .collect::<Vec<_>>();
-        longest_shortest_unique_prefix_len(&ids)
+fn checklist_id_len(task: &Task, show_ids: bool) -> usize {
+    if !show_ids || task.item_type != TaskType::Todo {
+        return 0;
     }
+
+    let ids = task
+        .checklist_items
+        .iter()
+        .map(|item| item.uuid.clone())
+        .collect::<Vec<_>>();
+    longest_shortest_unique_prefix_len(&ids)
 }
