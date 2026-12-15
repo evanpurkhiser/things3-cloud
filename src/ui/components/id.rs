@@ -10,12 +10,35 @@ pub struct IdProps<'a> {
 
 #[component]
 pub fn Id<'a>(props: &IdProps<'a>) -> impl Into<AnyElement<'a>> {
-    let content = props.id.map_or_else(String::new, |id| {
-        id.to_string().chars().take(props.length).collect()
-    });
+    let Some(id) = props.id.filter(|_| props.length > 0) else {
+        return element!(Fragment).into_any();
+    };
+
+    let content: String = id.to_string().chars().take(props.length).collect();
 
     element! {
         Text(content, color: Color::DarkGrey, wrap: TextWrap::NoWrap)
     }
     .into_any()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::render_element_to_string;
+
+    #[test]
+    fn only_visible_ids_take_space_in_a_row() {
+        let id = "A7h5eCi24RvAWKC3Hv3muf".parse::<ThingsId>().unwrap();
+        let mut row = element! {
+            View(flex_direction: FlexDirection::Row, gap: 1) {
+                Id(id: &id, length: 2usize)
+                Id(id: &id, length: 0usize)
+                Id(length: 2usize)
+                Text(content: "Task")
+            }
+        };
+
+        assert_eq!(render_element_to_string(&mut row, true), "A7 Task");
+    }
 }

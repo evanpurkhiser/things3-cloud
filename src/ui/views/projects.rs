@@ -63,14 +63,13 @@ pub fn ProjectsView<'a>(props: &'a ProjectsViewProps) -> impl Into<AnyElement<'a
     });
 
     element! {
-        View(flex_direction: FlexDirection::Column) {
+        View(flex_direction: FlexDirection::Column, gap: 1) {
             Text(
                 content: format!("● Projects  ({})", props.projects_count),
                 color: Color::Green,
                 weight: Weight::Bold,
                 wrap: TextWrap::NoWrap,
             )
-            Text(content: "", wrap: TextWrap::NoWrap)
             #(free_projects)
             #(project_areas)
         }
@@ -93,7 +92,6 @@ fn ProjectsAreaSection<'a>(props: &ProjectsAreaSectionProps<'a>) -> impl Into<An
 
     element! {
         View(flex_direction: FlexDirection::Column, padding_left: 2) {
-            Text(content: "", wrap: TextWrap::NoWrap)
             View(flex_direction: FlexDirection::Row, gap: 1) {
                 Id(id: &group.area_uuid, length: props.id_prefix_len)
                 Text(content: ICONS.area, color: Color::DarkGrey)
