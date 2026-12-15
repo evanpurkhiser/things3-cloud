@@ -1,6 +1,8 @@
+use std::sync::Arc;
+
 use iocraft::prelude::*;
 
-use crate::{ids::ThingsId, ui::components::tasks::TaskRowLayout};
+use crate::{ids::ThingsId, store::ThingsStore, ui::components::tasks::TaskRowLayout};
 
 #[derive(Default, Props)]
 pub struct IdProps<'a> {
@@ -10,20 +12,37 @@ pub struct IdProps<'a> {
 
 #[component]
 pub fn Id<'a>(hooks: Hooks, props: &IdProps<'a>) -> impl Into<AnyElement<'a>> {
-    let length = props
-        .length
-        .unwrap_or_else(|| TaskRowLayout::from_context(&hooks).id_width);
-
-    let Some(id) = props.id.filter(|_| length > 0) else {
+    let Some((width, content)) = display_id(&hooks, props) else {
         return element!(Fragment).into_any();
     };
 
-    let content: String = id.to_string().chars().take(length).collect();
-
     element! {
-        Text(content, color: Color::DarkGrey, wrap: TextWrap::NoWrap)
+        View(width: width as u32, flex_direction: FlexDirection::Column) {
+            Text(content, align: TextAlign::Right, color: Color::DarkGrey, wrap: TextWrap::NoWrap)
+        }
     }
     .into_any()
+}
+
+fn display_id(hooks: &Hooks, props: &IdProps) -> Option<(usize, String)> {
+    let id = props.id?;
+
+    if let Some(length) = props.length {
+        return (length > 0).then(|| (length, id.to_string().chars().take(length).collect()));
+    }
+
+    let layout = hooks.try_use_context::<TaskRowLayout>()?;
+    if layout.id_width == 0 {
+        return None;
+    }
+
+    let store = hooks.use_context::<Arc<ThingsStore>>();
+    let prefix = layout
+        .checklist_ids
+        .get(id)
+        .or_else(|| store.short_ids.get(id))?;
+
+    Some((layout.id_width, prefix.clone()))
 }
 
 #[cfg(test)]

@@ -1,8 +1,11 @@
+use std::collections::HashMap;
+
 use iocraft::prelude::*;
 
 use crate::{
+    ids::{ThingsId, matching::shortest_unique_prefixes},
     store::Task,
-    ui::components::{checklist, project_item::ProjectItem, task_item::TaskItem},
+    ui::components::{project_item::ProjectItem, task_item::TaskItem},
     wire::task::TaskType,
 };
 
@@ -46,97 +49,84 @@ pub(crate) fn task_rows<'a>(
 
     let column_width = rows
         .iter()
-        .map(|row| row.checklist_prefix_len)
+        .flat_map(|row| row.checklist_ids.values())
+        .map(String::len)
         .fold(id_prefix_len, usize::max);
 
-    rows.into_iter()
-        .map(move |spec| element! { TaskRow(spec, id_prefix_len: column_width) }.into_any())
+    rows.into_iter().map(move |row| {
+        let layout = TaskRowLayout {
+            id_width: column_width,
+            checklist_ids: row.checklist_ids,
+        };
+
+        element! {
+            ContextProvider(value: Context::owned(layout)) {
+                TaskRow(task: row.task, options: row.options)
+            }
+        }
+        .into_any()
+    })
 }
 
 struct TaskRowSpec<'a> {
     task: &'a Task,
     options: TaskOptions,
-    checklist_prefix_len: usize,
+    checklist_ids: HashMap<ThingsId, String>,
 }
 
 impl<'a> TaskRowSpec<'a> {
     fn new(task: &'a Task, options: TaskOptions, show_ids: bool) -> Self {
-        let show_checklist_ids = show_ids && options.detailed && task.item_type == TaskType::Todo;
-        let checklist_prefix_len = if show_checklist_ids {
-            checklist::prefix_len(&task.checklist_items)
+        let show_checklist = options.detailed && task.item_type == TaskType::Todo;
+        let checklist_ids = if show_ids && show_checklist {
+            let ids = task
+                .checklist_items
+                .iter()
+                .map(|item| item.uuid.clone())
+                .collect::<Vec<_>>();
+            shortest_unique_prefixes(&ids)
         } else {
-            0
+            HashMap::new()
         };
 
         Self {
             task,
             options,
-            checklist_prefix_len,
+            checklist_ids,
         }
     }
 }
 
-#[derive(Clone, Copy, Default)]
 pub(super) struct TaskRowLayout {
     pub id_width: usize,
-    pub checklist_id_width: usize,
+    pub checklist_ids: HashMap<ThingsId, String>,
 }
 
 impl TaskRowLayout {
-    /// Standalone items render without an ID column.
-    pub fn from_context(hooks: &Hooks) -> Self {
-        hooks
-            .try_use_context::<Self>()
-            .as_deref()
-            .copied()
-            .unwrap_or_default()
-    }
-
-    pub fn notes_indent(self) -> u32 {
+    pub fn notes_indent(&self) -> u32 {
         match self.id_width {
             0 => 0,
             width => width as u32 + 1,
         }
     }
-
-    pub fn checklist_indent(self) -> u32 {
-        self.id_width.saturating_sub(self.checklist_id_width) as u32
-    }
 }
 
 #[derive(Default, Props)]
 struct TaskRowProps<'a> {
-    spec: Option<TaskRowSpec<'a>>,
-    id_prefix_len: usize,
+    task: Option<&'a Task>,
+    options: TaskOptions,
 }
 
 #[component]
 fn TaskRow<'a>(props: &TaskRowProps<'a>) -> impl Into<AnyElement<'a>> {
-    let Some(spec) = &props.spec else {
+    let Some(task) = props.task else {
         return element!(Fragment).into_any();
     };
 
-    let item = match spec.task.item_type {
-        TaskType::Todo => element! {
-            TaskItem(task: spec.task, options: spec.options)
+    match task.item_type {
+        TaskType::Todo => element! { TaskItem(task, options: props.options) }.into_any(),
+        TaskType::Project => {
+            element! { ProjectItem(project: task, options: props.options) }.into_any()
         }
-        .into_any(),
-        TaskType::Project => element! {
-            ProjectItem(project: spec.task, options: spec.options)
-        }
-        .into_any(),
-        _ => return element!(Fragment).into_any(),
-    };
-
-    let layout = TaskRowLayout {
-        id_width: props.id_prefix_len,
-        checklist_id_width: spec.checklist_prefix_len,
-    };
-
-    element! {
-        ContextProvider(value: Context::owned(layout)) {
-            #(item)
-        }
+        _ => element!(Fragment).into_any(),
     }
-    .into_any()
 }
