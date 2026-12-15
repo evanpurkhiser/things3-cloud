@@ -31,13 +31,12 @@ pub fn FindView<'a>(hooks: Hooks, props: &FindViewProps<'a>) -> impl Into<AnyEle
         return element! { EmptyText(content: "No matching tasks.") }.into_any();
     }
 
-    let id_prefix_len = store.unique_prefix_length(
-        &props
-            .rows
-            .iter()
-            .map(|row| row.task.uuid.clone())
-            .collect::<Vec<_>>(),
-    );
+    let ids = props
+        .rows
+        .iter()
+        .map(|row| row.task.uuid.clone())
+        .collect::<Vec<_>>();
+    let id_prefix_len = store.unique_prefix_length(&ids);
 
     let count = props.rows.len();
     let label = if count == 1 { "task" } else { "tasks" };

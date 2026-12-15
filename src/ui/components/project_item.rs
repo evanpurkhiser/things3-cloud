@@ -21,6 +21,13 @@ pub fn ProjectItem<'a>(props: &ProjectItemProps<'a>) -> impl Into<AnyElement<'a>
         return element!(Fragment).into_any();
     };
 
+    let summary = element! {
+        View(flex_direction: FlexDirection::Row, gap: 1) {
+            ProgressBadge(project)
+            TaskLine(task: project, options: props.options)
+        }
+    };
+
     let notes = project.notes.as_deref().unwrap_or("").trim();
     let details = (props.options.detailed && !notes.is_empty()).then(|| {
         element! {
@@ -30,16 +37,17 @@ pub fn ProjectItem<'a>(props: &ProjectItemProps<'a>) -> impl Into<AnyElement<'a>
         }
     });
 
+    let body = element! {
+        View(flex_direction: FlexDirection::Column) {
+            #(summary)
+            #(details)
+        }
+    };
+
     element! {
         View(flex_direction: FlexDirection::Row, gap: 1) {
             Id(id: &project.uuid, length: props.id_prefix_len)
-            View(flex_direction: FlexDirection::Column) {
-                View(flex_direction: FlexDirection::Row, gap: 1) {
-                    ProgressBadge(project)
-                    TaskLine(task: project, options: props.options)
-                }
-                #(details)
-            }
+            #(body)
         }
     }
     .into_any()

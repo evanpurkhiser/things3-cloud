@@ -23,6 +23,13 @@ pub fn TaskItem<'a>(props: &TaskItemProps<'a>) -> impl Into<AnyElement<'a>> {
         return element!(Fragment).into_any();
     };
 
+    let summary = element! {
+        View(flex_direction: FlexDirection::Row, gap: 1) {
+            Text(content: checkbox_str(task), color: Color::DarkGrey)
+            TaskLine(task: task, options: props.options)
+        }
+    };
+
     let notes = task.notes.as_deref().unwrap_or("").trim();
     let has_checklist = props.options.detailed && !task.checklist_items.is_empty();
     let details = (props.options.detailed && !notes.is_empty()).then(|| {
@@ -33,27 +40,39 @@ pub fn TaskItem<'a>(props: &TaskItemProps<'a>) -> impl Into<AnyElement<'a>> {
         }
     });
 
-    let checklist = has_checklist.then(|| {
-        let padding = props.id_prefix_len.saturating_sub(props.checklist_prefix_len);
-        element! {
-            View(padding_left: padding as u32) {
-                CheckList(items: task.checklist_items.as_slice(), id_prefix_len: props.checklist_prefix_len)
-            }
+    let body = element! {
+        View(flex_direction: FlexDirection::Column) {
+            #(summary)
+            #(details)
         }
-    });
+    };
+
+    let row = element! {
+        View(flex_direction: FlexDirection::Row, gap: 1) {
+            Id(id: &task.uuid, length: props.id_prefix_len)
+            #(body)
+        }
+    };
+
+    if !has_checklist {
+        return row.into_any();
+    }
+
+    let padding = props
+        .id_prefix_len
+        .saturating_sub(props.checklist_prefix_len);
+    let checklist = element! {
+        View(padding_left: padding as u32) {
+            CheckList(
+                items: task.checklist_items.as_slice(),
+                id_prefix_len: props.checklist_prefix_len,
+            )
+        }
+    };
 
     element! {
         View(flex_direction: FlexDirection::Column) {
-            View(flex_direction: FlexDirection::Row, gap: 1) {
-                Id(id: &task.uuid, length: props.id_prefix_len)
-                View(flex_direction: FlexDirection::Column) {
-                    View(flex_direction: FlexDirection::Row, gap: 1) {
-                        Text(content: checkbox_str(task), color: Color::DarkGrey)
-                        TaskLine(task, options: props.options)
-                    }
-                    #(details)
-                }
-            }
+            #(row)
             #(checklist)
         }
     }

@@ -39,35 +39,57 @@ pub(crate) fn task_rows<'a>(
     rows: impl Iterator<Item = (&'a Task, TaskOptions)>,
     id_prefix_len: usize,
 ) -> impl Iterator<Item = AnyElement<'a>> {
+    let show_ids = id_prefix_len > 0;
     let rows = rows
-        .map(|(task, options)| {
-            let checklist_prefix_len =
-                if id_prefix_len > 0 && options.detailed && task.item_type == TaskType::Todo {
-                    checklist::prefix_len(&task.checklist_items)
-                } else {
-                    0
-                };
-
-            (task, options, checklist_prefix_len)
-        })
+        .map(|(task, options)| TaskRow::new(task, options, show_ids))
         .collect::<Vec<_>>();
 
-    let id_prefix_len = rows
+    let column_width = rows
         .iter()
-        .map(|(_, _, len)| *len)
+        .map(|row| row.checklist_prefix_len)
         .fold(id_prefix_len, usize::max);
 
-    rows.into_iter().map(
-        move |(task, options, checklist_prefix_len)| match task.item_type {
+    rows.into_iter().map(move |row| row.render(column_width))
+}
+
+struct TaskRow<'a> {
+    task: &'a Task,
+    options: TaskOptions,
+    checklist_prefix_len: usize,
+}
+
+impl<'a> TaskRow<'a> {
+    fn new(task: &'a Task, options: TaskOptions, show_ids: bool) -> Self {
+        let show_checklist_ids = show_ids && options.detailed && task.item_type == TaskType::Todo;
+        let checklist_prefix_len = if show_checklist_ids {
+            checklist::prefix_len(&task.checklist_items)
+        } else {
+            0
+        };
+
+        Self {
+            task,
+            options,
+            checklist_prefix_len,
+        }
+    }
+
+    fn render(self, id_prefix_len: usize) -> AnyElement<'a> {
+        match self.task.item_type {
             TaskType::Todo => element! {
-                TaskItem(task, options, id_prefix_len, checklist_prefix_len)
+                TaskItem(
+                    task: self.task,
+                    options: self.options,
+                    id_prefix_len,
+                    checklist_prefix_len: self.checklist_prefix_len,
+                )
             }
             .into_any(),
             TaskType::Project => element! {
-                ProjectItem(project: task, options, id_prefix_len)
+                ProjectItem(project: self.task, options: self.options, id_prefix_len)
             }
             .into_any(),
             _ => element!(Fragment).into_any(),
-        },
-    )
+        }
+    }
 }
