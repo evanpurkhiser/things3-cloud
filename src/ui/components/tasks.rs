@@ -41,7 +41,7 @@ pub(crate) fn task_rows<'a>(
 ) -> impl Iterator<Item = AnyElement<'a>> {
     let show_ids = id_prefix_len > 0;
     let rows = rows
-        .map(|(task, options)| TaskRow::new(task, options, show_ids))
+        .map(|(task, options)| TaskRowSpec::new(task, options, show_ids))
         .collect::<Vec<_>>();
 
     let column_width = rows
@@ -49,16 +49,17 @@ pub(crate) fn task_rows<'a>(
         .map(|row| row.checklist_prefix_len)
         .fold(id_prefix_len, usize::max);
 
-    rows.into_iter().map(move |row| row.render(column_width))
+    rows.into_iter()
+        .map(move |spec| element! { TaskRow(spec, id_prefix_len: column_width) }.into_any())
 }
 
-struct TaskRow<'a> {
+struct TaskRowSpec<'a> {
     task: &'a Task,
     options: TaskOptions,
     checklist_prefix_len: usize,
 }
 
-impl<'a> TaskRow<'a> {
+impl<'a> TaskRowSpec<'a> {
     fn new(task: &'a Task, options: TaskOptions, show_ids: bool) -> Self {
         let show_checklist_ids = show_ids && options.detailed && task.item_type == TaskType::Todo;
         let checklist_prefix_len = if show_checklist_ids {
@@ -73,23 +74,38 @@ impl<'a> TaskRow<'a> {
             checklist_prefix_len,
         }
     }
+}
 
-    fn render(self, id_prefix_len: usize) -> AnyElement<'a> {
-        match self.task.item_type {
-            TaskType::Todo => element! {
-                TaskItem(
-                    task: self.task,
-                    options: self.options,
-                    id_prefix_len,
-                    checklist_prefix_len: self.checklist_prefix_len,
-                )
-            }
-            .into_any(),
-            TaskType::Project => element! {
-                ProjectItem(project: self.task, options: self.options, id_prefix_len)
-            }
-            .into_any(),
-            _ => element!(Fragment).into_any(),
+#[derive(Default, Props)]
+struct TaskRowProps<'a> {
+    spec: Option<TaskRowSpec<'a>>,
+    id_prefix_len: usize,
+}
+
+#[component]
+fn TaskRow<'a>(props: &TaskRowProps<'a>) -> impl Into<AnyElement<'a>> {
+    let Some(spec) = &props.spec else {
+        return element!(Fragment).into_any();
+    };
+
+    match spec.task.item_type {
+        TaskType::Todo => element! {
+            TaskItem(
+                task: spec.task,
+                options: spec.options,
+                id_prefix_len: props.id_prefix_len,
+                checklist_prefix_len: spec.checklist_prefix_len,
+            )
         }
+        .into_any(),
+        TaskType::Project => element! {
+            ProjectItem(
+                project: spec.task,
+                options: spec.options,
+                id_prefix_len: props.id_prefix_len,
+            )
+        }
+        .into_any(),
+        _ => element!(Fragment).into_any(),
     }
 }
