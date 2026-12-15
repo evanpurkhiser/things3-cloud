@@ -6,9 +6,9 @@ use crate::{
     ui::components::{
         checklist::CheckList,
         details_container::DetailsContainer,
-        id::Id,
+        id::{Id, IdColumn},
         task_line::TaskLine,
-        tasks::{TaskOptions, TaskRowLayout},
+        tasks::TaskOptions,
     },
 };
 
@@ -65,9 +65,9 @@ fn TaskDetails<'a>(hooks: Hooks, props: &TaskDetailsProps<'a>) -> impl Into<AnyE
 
     let notes_view = (!notes.is_empty()).then(|| {
         let id_column = hooks
-            .try_use_context::<TaskRowLayout>()
-            .filter(|layout| layout.id_width > 0)
-            .map(|layout| element! { View(width: layout.id_width as u32) {} });
+            .try_use_context::<IdColumn>()
+            .filter(|column| column.width > 0)
+            .map(|column| element! { View(width: column.width as u32) {} });
 
         element! {
             View(flex_direction: FlexDirection::Row, gap: 1) {

@@ -1,11 +1,11 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use iocraft::prelude::*;
 
 use crate::{
-    ids::{ThingsId, matching::shortest_unique_prefixes},
-    store::Task,
-    ui::components::{project_item::ProjectItem, task_item::TaskItem},
+    ids::matching::shortest_unique_prefixes,
+    store::{Task, ThingsStore},
+    ui::components::{id::IdColumn, project_item::ProjectItem, task_item::TaskItem},
     wire::task::TaskType,
 };
 
@@ -26,9 +26,13 @@ pub struct TaskListProps<'a> {
 }
 
 #[component]
-pub fn TaskList<'a>(props: &TaskListProps<'a>) -> impl Into<AnyElement<'a>> {
-    let rows = props.items.iter().map(|&task| (task, props.options));
-    let items = task_rows(rows, props.id_prefix_len);
+pub fn TaskList<'a>(hooks: Hooks, props: &TaskListProps<'a>) -> impl Into<AnyElement<'a>> {
+    let store = hooks.use_context::<Arc<ThingsStore>>();
+    let rows = props.items.iter().map(|&task| TaskRowSpec {
+        task,
+        options: props.options,
+    });
+    let items = task_rows(&store, rows, props.id_prefix_len);
 
     element! {
         View(flex_direction: FlexDirection::Column) { #(items) }
@@ -36,69 +40,65 @@ pub fn TaskList<'a>(props: &TaskListProps<'a>) -> impl Into<AnyElement<'a>> {
     .into_any()
 }
 
-/// Checklist IDs are unique within their task. Align their connectors with
-/// the task markers by reserving the widest visible prefix in the list.
+pub(crate) struct TaskRowSpec<'a> {
+    pub task: &'a Task,
+    pub options: TaskOptions,
+}
+
 pub(crate) fn task_rows<'a>(
-    rows: impl Iterator<Item = (&'a Task, TaskOptions)>,
+    store: &ThingsStore,
+    rows: impl Iterator<Item = TaskRowSpec<'a>>,
     id_prefix_len: usize,
-) -> impl Iterator<Item = AnyElement<'a>> {
-    let show_ids = id_prefix_len > 0;
-    let rows = rows
-        .map(|(task, options)| TaskRowSpec::new(task, options, show_ids))
-        .collect::<Vec<_>>();
+) -> AnyElement<'a> {
+    let rows = rows.collect::<Vec<_>>();
+    let column = task_id_column(store, &rows, id_prefix_len);
+    let items = rows.into_iter().map(|row| {
+        element! { TaskRow(task: row.task, options: row.options) }
+    });
 
-    let column_width = rows
-        .iter()
-        .flat_map(|row| row.checklist_ids.values())
-        .map(String::len)
-        .fold(id_prefix_len, usize::max);
-
-    rows.into_iter().map(move |row| {
-        let layout = TaskRowLayout {
-            id_width: column_width,
-            checklist_ids: row.checklist_ids,
-        };
-
-        element! {
-            ContextProvider(value: Context::owned(layout)) {
-                TaskRow(task: row.task, options: row.options)
-            }
-        }
-        .into_any()
-    })
-}
-
-struct TaskRowSpec<'a> {
-    task: &'a Task,
-    options: TaskOptions,
-    checklist_ids: HashMap<ThingsId, String>,
-}
-
-impl<'a> TaskRowSpec<'a> {
-    fn new(task: &'a Task, options: TaskOptions, show_ids: bool) -> Self {
-        let show_checklist = options.detailed && task.item_type == TaskType::Todo;
-        let checklist_ids = if show_ids && show_checklist {
-            let ids = task
-                .checklist_items
-                .iter()
-                .map(|item| item.uuid.clone())
-                .collect::<Vec<_>>();
-            shortest_unique_prefixes(&ids)
-        } else {
-            HashMap::new()
-        };
-
-        Self {
-            task,
-            options,
-            checklist_ids,
+    element! {
+        ContextProvider(value: Context::owned(column)) {
+            #(items)
         }
     }
+    .into_any()
 }
 
-pub(super) struct TaskRowLayout {
-    pub id_width: usize,
-    pub checklist_ids: HashMap<ThingsId, String>,
+/// Task IDs are unique across the store. Checklist IDs only need to be
+/// unique within their parent task, even when several tasks share a column.
+fn task_id_column(store: &ThingsStore, rows: &[TaskRowSpec], min_width: usize) -> IdColumn {
+    let mut prefixes = HashMap::new();
+
+    if min_width == 0 {
+        return IdColumn { width: 0, prefixes };
+    }
+
+    for row in rows {
+        let task = row.task;
+        if let Some(prefix) = store.short_ids.get(&task.uuid) {
+            prefixes.insert(task.uuid.clone(), prefix.clone());
+        }
+
+        if !row.options.detailed
+            || task.item_type != TaskType::Todo
+            || task.checklist_items.is_empty()
+        {
+            continue;
+        }
+
+        let ids = task
+            .checklist_items
+            .iter()
+            .map(|item| item.uuid.clone())
+            .collect::<Vec<_>>();
+        prefixes.extend(shortest_unique_prefixes(&ids));
+    }
+
+    let width = prefixes
+        .values()
+        .map(String::len)
+        .fold(min_width, usize::max);
+    IdColumn { width, prefixes }
 }
 
 #[derive(Default, Props)]

@@ -7,7 +7,7 @@ use crate::{
     store::{Task, ThingsStore},
     ui::components::{
         empty_text::EmptyText,
-        tasks::{TaskOptions, task_rows},
+        tasks::{TaskOptions, TaskRowSpec, task_rows},
     },
 };
 
@@ -49,9 +49,12 @@ pub fn FindView<'a>(hooks: Hooks, props: &FindViewProps<'a>) -> impl Into<AnyEle
             ..Default::default()
         };
 
-        (row.task, options)
+        TaskRowSpec {
+            task: row.task,
+            options,
+        }
     });
-    let body = task_rows(rows, id_prefix_len);
+    let body = task_rows(&store, rows, id_prefix_len);
 
     element! {
         View(flex_direction: FlexDirection::Column, gap: 1) {

@@ -1,8 +1,13 @@
-use std::sync::Arc;
+use std::collections::HashMap;
 
 use iocraft::prelude::*;
 
-use crate::{ids::ThingsId, store::ThingsStore, ui::components::tasks::TaskRowLayout};
+use crate::ids::ThingsId;
+
+pub(super) struct IdColumn {
+    pub width: usize,
+    pub prefixes: HashMap<ThingsId, String>,
+}
 
 #[derive(Default, Props)]
 pub struct IdProps<'a> {
@@ -31,24 +36,32 @@ fn display_id(hooks: &Hooks, props: &IdProps) -> Option<(usize, String)> {
         return (length > 0).then(|| (length, id.to_string().chars().take(length).collect()));
     }
 
-    let layout = hooks.try_use_context::<TaskRowLayout>()?;
-    if layout.id_width == 0 {
-        return None;
-    }
+    let column = hooks.try_use_context::<IdColumn>()?;
+    let prefix = column.prefixes.get(id)?;
 
-    let store = hooks.use_context::<Arc<ThingsStore>>();
-    let prefix = layout
-        .checklist_ids
-        .get(id)
-        .or_else(|| store.short_ids.get(id))?;
-
-    Some((layout.id_width, prefix.clone()))
+    Some((column.width, prefix.clone()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ui::render_element_to_string;
+
+    #[test]
+    fn aligns_a_resolved_prefix_in_the_id_column() {
+        let id = "A7h5eCi24RvAWKC3Hv3muf".parse::<ThingsId>().unwrap();
+        let column = IdColumn {
+            width: 5,
+            prefixes: HashMap::from([(id.clone(), "A7".to_string())]),
+        };
+        let mut row = element! {
+            ContextProvider(value: Context::owned(column)) {
+                Id(id: &id)
+            }
+        };
+
+        assert_eq!(render_element_to_string(&mut row, true), "   A7");
+    }
 
     #[test]
     fn only_visible_ids_take_space_in_a_row() {
