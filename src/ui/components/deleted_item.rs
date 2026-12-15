@@ -1,29 +1,19 @@
 use iocraft::prelude::*;
 
-use crate::common::ICONS;
+use crate::{common::ICONS, ids::ThingsId, ui::components::id::Id};
 
 #[derive(Default, Props)]
-pub struct DeletedItemProps {
-    pub id: String,
+pub struct DeletedItemProps<'a> {
+    pub id: Option<&'a ThingsId>,
+    pub id_prefix_len: usize,
     pub title: String,
 }
 
 #[component]
-pub fn DeletedItem(props: &DeletedItemProps) -> impl Into<AnyElement<'_>> {
-    let id = if props.id.is_empty() {
-        None
-    } else {
-        Some(
-            element! {
-                Text(content: props.id.clone(), color: Color::DarkGrey, wrap: TextWrap::NoWrap)
-            }
-            .into_any(),
-        )
-    };
-
+pub fn DeletedItem<'a>(props: &DeletedItemProps<'a>) -> impl Into<AnyElement<'a>> {
     element! {
         View(flex_direction: FlexDirection::Row, gap: 1) {
-            #(id)
+            Id(id: props.id, length: props.id_prefix_len)
             Text(content: ICONS.deleted, color: Color::DarkGrey, wrap: TextWrap::NoWrap)
             Text(content: props.title.clone(), wrap: TextWrap::NoWrap)
         }
@@ -37,8 +27,9 @@ mod tests {
 
     #[test]
     fn renders_resolved_id_and_title() {
+        let id = "A7h5eCi24RvAWKC3Hv3muf".parse::<ThingsId>().unwrap();
         let mut element = element! {
-            DeletedItem(id: "A", title: "Archived task")
+            DeletedItem(id: &id, id_prefix_len: 1usize, title: "Archived task")
         };
 
         assert_eq!(

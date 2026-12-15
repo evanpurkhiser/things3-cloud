@@ -41,13 +41,12 @@ pub fn TagsView<'a>(props: &'a TagsViewProps) -> impl Into<AnyElement<'a>> {
     });
 
     element! {
-        View(flex_direction: FlexDirection::Column) {
+        View(flex_direction: FlexDirection::Column, gap: 1) {
             Text(
                 content: format!("{} Tags  ({})", ICONS.tag, props.tags_count),
                 weight: Weight::Bold,
                 wrap: TextWrap::NoWrap,
             )
-            Text(content: "", wrap: TextWrap::NoWrap)
             View(flex_direction: FlexDirection::Column, padding_left: 2) {
                 #(trees)
             }
