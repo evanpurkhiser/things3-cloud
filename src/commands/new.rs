@@ -7,11 +7,9 @@ use serde_json::json;
 
 use crate::{
     app::Cli,
-    commands::Command,
-    common::{
-        DIM, GREEN, ICONS, colored, day_to_timestamp, parse_day, resolve_tag_ids, task6_note,
-    },
-    store::Task,
+    commands::{Command, mutation::TaskMutationPlan},
+    common::{day_to_timestamp, parse_day, resolve_tag_ids, task6_note},
+    store::{Task, ThingsStore},
     wire::{
         task::{TaskProps, TaskStart, TaskStatus, TaskType},
         wire_object::{EntityType, WireObject},
@@ -177,20 +175,13 @@ fn plan_ix_insert(ordered: &[Task], insert_at: usize) -> (i32, Vec<(String, i32)
     (new_index, updates)
 }
 
-#[derive(Debug, Clone)]
-struct NewPlan {
-    new_uuid: String,
-    changes: BTreeMap<String, WireObject>,
-    title: String,
-}
-
 fn build_new_plan(
     args: &NewArgs,
     store: &crate::store::ThingsStore,
     now: f64,
     today_ts: i64,
     next_id: &mut dyn FnMut() -> String,
-) -> std::result::Result<NewPlan, String> {
+) -> std::result::Result<TaskMutationPlan, String> {
     let today = Utc
         .timestamp_opt(today_ts, 0)
         .single()
@@ -415,12 +406,12 @@ fn build_new_plan(
     }
 
     let new_uuid = next_id();
+    let id = new_uuid
+        .parse::<crate::ids::ThingsId>()
+        .map_err(|err| err.to_string())?;
 
     let mut changes = BTreeMap::new();
-    changes.insert(
-        new_uuid.clone(),
-        WireObject::create(EntityType::Task7, props.clone()),
-    );
+    changes.insert(new_uuid, WireObject::create(EntityType::Task7, props));
 
     for (task_uuid, task_index) in index_updates {
         use crate::wire::task::TaskPatch;
@@ -437,10 +428,9 @@ fn build_new_plan(
         );
     }
 
-    Ok(NewPlan {
-        new_uuid,
+    Ok(TaskMutationPlan {
+        ids: vec![id],
         changes,
-        title: title.to_string(),
     })
 }
 
@@ -451,10 +441,11 @@ impl Command for NewArgs {
         out: &mut dyn std::io::Write,
         ctx: &mut dyn crate::cmd_ctx::CmdCtx,
     ) -> Result<()> {
-        let store = cli.load_store()?;
+        let state = cli.load_state()?;
         let now = ctx.now_timestamp();
         let today = ctx.today_timestamp();
         let mut id_gen = || ctx.next_id();
+        let store = ThingsStore::from_raw_state(&state);
         let plan = match build_new_plan(self, &store, now, today, &mut id_gen) {
             Ok(plan) => plan,
             Err(err) => {
@@ -463,18 +454,14 @@ impl Command for NewArgs {
             }
         };
 
+        let rendered = plan.render(state, ctx.today(), cli.no_color, "Created", None)?;
+
         if let Err(e) = ctx.commit_changes(plan.changes, None) {
             eprintln!("Failed to create task: {e}");
             return Ok(());
         }
 
-        writeln!(
-            out,
-            "{} {}  {}",
-            colored(format!("{} Created", ICONS.done), &[GREEN], cli.no_color),
-            plan.title,
-            colored(&plan.new_uuid, &[DIM], cli.no_color)
-        )?;
+        writeln!(out, "{rendered}")?;
         Ok(())
     }
 }

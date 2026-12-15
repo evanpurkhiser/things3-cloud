@@ -6,8 +6,9 @@ use clap::Args;
 use crate::{
     app::Cli,
     arg_types::IdentifierToken,
-    commands::{Command, TagDeltaArgs},
-    common::{DIM, GREEN, ICONS, colored, resolve_tag_ids, task6_note},
+    commands::{Command, TagDeltaArgs, mutation::TaskMutationPlan},
+    common::{resolve_tag_ids, task6_note},
+    store::ThingsStore,
     wire::{
         checklist::{ChecklistItemPatch, ChecklistItemProps},
         notes::{StructuredTaskNotes, TaskNotes},
@@ -100,11 +101,30 @@ fn resolve_checklist_items(
     (resolved, String::new())
 }
 
-#[derive(Debug, Clone)]
-struct EditPlan {
-    tasks: Vec<crate::store::Task>,
-    changes: BTreeMap<String, WireObject>,
-    labels: Vec<String>,
+impl EditArgs {
+    fn detail(&self) -> String {
+        let destination = self
+            .move_target
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(|target| match target.to_ascii_lowercase().as_str() {
+                "inbox" => "move=inbox".to_string(),
+                "clear" => "move=clear".to_string(),
+                _ => format!("move={target}"),
+            });
+        let labels = [
+            destination.as_deref(),
+            self.tag_delta.add_tags.as_ref().map(|_| "add-tags"),
+            self.tag_delta.remove_tags.as_ref().map(|_| "remove-tags"),
+            self.title.as_ref().map(|_| "title"),
+            self.notes.as_ref().map(|_| "notes"),
+            self.remove_checklist.as_ref().map(|_| "remove-checklist"),
+            (!self.rename_checklist.is_empty()).then_some("rename-checklist"),
+            (!self.add_checklist.is_empty()).then_some("add-checklist"),
+        ];
+
+        labels.into_iter().flatten().collect::<Vec<_>>().join(", ")
+    }
 }
 
 impl Command for EditArgs {
@@ -114,9 +134,10 @@ impl Command for EditArgs {
         out: &mut dyn std::io::Write,
         ctx: &mut dyn crate::cmd_ctx::CmdCtx,
     ) -> Result<()> {
-        let store = cli.load_store()?;
+        let state = cli.load_state()?;
         let now = ctx.now_timestamp();
         let mut id_gen = || ctx.next_id();
+        let store = ThingsStore::from_raw_state(&state);
         let plan = match build_edit_plan(self, &store, now, &mut id_gen) {
             Ok(plan) => plan,
             Err(err) => {
@@ -125,43 +146,34 @@ impl Command for EditArgs {
             }
         };
 
-        if let Err(e) = ctx.commit_changes(plan.changes.clone(), None) {
+        if plan.ids.is_empty() {
+            return Ok(());
+        }
+
+        let rendered = plan.render(
+            state,
+            ctx.today(),
+            cli.no_color,
+            "Edited",
+            Some(self.detail()),
+        )?;
+
+        if let Err(e) = ctx.commit_changes(plan.changes, None) {
             eprintln!("Failed to edit item: {e}");
             return Ok(());
         }
 
-        let label_str = colored(
-            format!("({})", plan.labels.join(", ")),
-            &[DIM],
-            cli.no_color,
-        );
-        for task in plan.tasks {
-            let title_display = plan
-                .changes
-                .get(&task.uuid.to_string())
-                .and_then(|obj| obj.properties_map().get("tt").cloned())
-                .and_then(|v| v.as_str().map(ToString::to_string))
-                .unwrap_or(task.title);
-            writeln!(
-                out,
-                "{} {}  {} {}",
-                colored(format!("{} Edited", ICONS.done), &[GREEN], cli.no_color),
-                title_display,
-                colored(&task.uuid, &[DIM], cli.no_color),
-                label_str
-            )?;
-        }
-
+        writeln!(out, "{rendered}")?;
         Ok(())
     }
 }
 
 fn build_edit_plan(
     args: &EditArgs,
-    store: &crate::store::ThingsStore,
+    store: &ThingsStore,
     now: f64,
     next_id: &mut dyn FnMut() -> String,
-) -> std::result::Result<EditPlan, String> {
+) -> std::result::Result<TaskMutationPlan, String> {
     let multiple = args.task_ids.len() > 1;
     if multiple && args.title.is_some() {
         return Err("--title requires a single task ID.".to_string());
@@ -194,7 +206,6 @@ fn build_edit_plan(
 
     let mut shared_update = TaskPatch::default();
     let mut move_from_inbox_st: Option<TaskStart> = None;
-    let mut labels: Vec<String> = Vec::new();
     let move_raw = args.move_target.clone().unwrap_or_default();
     let move_l = move_raw.to_lowercase();
 
@@ -207,10 +218,7 @@ fn build_edit_plan(
             shared_update.scheduled_date = Some(None);
             shared_update.today_index_reference = Some(None);
             shared_update.evening_bit = Some(0);
-            labels.push("move=inbox".to_string());
-        } else if move_l == "clear" {
-            labels.push("move=clear".to_string());
-        } else {
+        } else if move_l != "clear" {
             let (project_opt, _, _) = store.resolve_mark_identifier(&move_raw);
             let (area_opt, _, _) = store.resolve_area_identifier(&move_raw);
 
@@ -241,14 +249,12 @@ fn build_edit_plan(
                 shared_update.area_ids = Some(vec![]);
                 shared_update.action_group_ids = Some(vec![]);
                 move_from_inbox_st = Some(TaskStart::Anytime);
-                labels.push(format!("move={move_raw}"));
             } else if let Some(area_uuid) = area_uuid {
                 let area_id = area_uuid;
                 shared_update.area_ids = Some(vec![area_id]);
                 shared_update.parent_project_ids = Some(vec![]);
                 shared_update.action_group_ids = Some(vec![]);
                 move_from_inbox_st = Some(TaskStart::Anytime);
-                labels.push(format!("move={move_raw}"));
             } else {
                 return Err(format!("Container not found: {move_raw}"));
             }
@@ -263,7 +269,6 @@ fn build_edit_plan(
             return Err(err);
         }
         add_tag_ids = ids;
-        labels.push("add-tags".to_string());
     }
     if let Some(raw) = &args.tag_delta.remove_tags {
         let (ids, err) = resolve_tag_ids(store, raw);
@@ -271,9 +276,6 @@ fn build_edit_plan(
             return Err(err);
         }
         remove_tag_ids = ids;
-        if !labels.iter().any(|l| l == "remove-tags") {
-            labels.push("remove-tags".to_string());
-        }
     }
 
     let mut rename_map: HashMap<String, String> = HashMap::new();
@@ -304,9 +306,6 @@ fn build_edit_plan(
                 return Err("Task title cannot be empty.".to_string());
             }
             update.title = Some(title.to_string());
-            if !labels.iter().any(|l| l == "title") {
-                labels.push("title".to_string());
-            }
         }
 
         if let Some(notes) = &args.notes {
@@ -321,9 +320,6 @@ fn build_edit_plan(
                 }));
             } else {
                 update.notes = Some(task6_note(notes));
-            }
-            if !labels.iter().any(|l| l == "notes") {
-                labels.push("notes".to_string());
             }
         }
 
@@ -364,9 +360,6 @@ fn build_edit_plan(
                     WireObject::delete(EntityType::ChecklistItem3),
                 );
             }
-            if !labels.iter().any(|l| l == "remove-checklist") {
-                labels.push("remove-checklist".to_string());
-            }
         }
 
         if !rename_map.is_empty() {
@@ -394,9 +387,6 @@ fn build_edit_plan(
                         },
                     ),
                 );
-            }
-            if !labels.iter().any(|l| l == "rename-checklist") {
-                labels.push("rename-checklist".to_string());
             }
         }
 
@@ -428,9 +418,6 @@ fn build_edit_plan(
                     ),
                 );
             }
-            if !labels.iter().any(|l| l == "add-checklist") {
-                labels.push("add-checklist".to_string());
-            }
         }
 
         let has_checklist_changes = !args.add_checklist.is_empty()
@@ -449,10 +436,9 @@ fn build_edit_plan(
         }
     }
 
-    Ok(EditPlan {
-        tasks,
+    Ok(TaskMutationPlan {
+        ids: tasks.into_iter().map(|task| task.uuid).collect(),
         changes,
-        labels,
     })
 }
 
@@ -606,7 +592,10 @@ mod tests {
         )
     }
 
-    fn assert_task_update(plan: &EditPlan, uuid: &str) -> BTreeMap<String, serde_json::Value> {
+    fn assert_task_update(
+        plan: &TaskMutationPlan,
+        uuid: &str,
+    ) -> BTreeMap<String, serde_json::Value> {
         let obj = plan.changes.get(uuid).expect("missing task change");
         assert_eq!(obj.operation_type, OperationType::Update);
         assert_eq!(obj.entity_type, Some(EntityType::Task7));
