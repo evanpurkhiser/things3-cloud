@@ -25,7 +25,7 @@ pub struct FindViewProps<'a> {
 
 #[component]
 pub fn FindView<'a>(hooks: Hooks, props: &FindViewProps<'a>) -> impl Into<AnyElement<'a>> {
-    let store = hooks.use_context::<Arc<ThingsStore>>().clone();
+    let store = hooks.use_context::<Arc<ThingsStore>>();
 
     if props.rows.is_empty() {
         return element! { EmptyText(content: "No matching tasks.") }.into_any();
@@ -54,7 +54,7 @@ pub fn FindView<'a>(hooks: Hooks, props: &FindViewProps<'a>) -> impl Into<AnyEle
             options,
         }
     });
-    let body = task_rows(&store, rows, id_prefix_len);
+    let body = task_rows(rows, id_prefix_len);
 
     element! {
         View(flex_direction: FlexDirection::Column, gap: 1) {

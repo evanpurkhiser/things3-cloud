@@ -1,10 +1,8 @@
-use std::{collections::HashMap, sync::Arc};
-
 use iocraft::prelude::*;
 
 use crate::{
-    ids::{ThingsId, matching::shortest_unique_prefixes},
-    store::{Task, ThingsStore},
+    ids::matching::longest_shortest_unique_prefix_len,
+    store::Task,
     ui::components::{project_item::ProjectItem, task_item::TaskItem},
     wire::task::TaskType,
 };
@@ -18,12 +16,6 @@ pub struct TaskOptions {
     pub show_staged_today_marker: bool,
 }
 
-#[derive(Default)]
-pub(super) struct TaskListContext {
-    pub id_width: usize,
-    pub id_prefixes: HashMap<ThingsId, String>,
-}
-
 #[derive(Default, Props)]
 pub struct TaskListProps<'a> {
     pub items: Vec<&'a Task>,
@@ -32,13 +24,12 @@ pub struct TaskListProps<'a> {
 }
 
 #[component]
-pub fn TaskList<'a>(hooks: Hooks, props: &TaskListProps<'a>) -> impl Into<AnyElement<'a>> {
-    let store = hooks.use_context::<Arc<ThingsStore>>();
+pub fn TaskList<'a>(props: &TaskListProps<'a>) -> impl Into<AnyElement<'a>> {
     let rows = props.items.iter().map(|&task| TaskRowSpec {
         task,
         options: props.options,
     });
-    let items = task_rows(&store, rows, props.id_prefix_len);
+    let items = task_rows(rows, props.id_prefix_len);
 
     element! {
         View(flex_direction: FlexDirection::Column) { #(items) }
@@ -51,86 +42,64 @@ pub(crate) struct TaskRowSpec<'a> {
     pub options: TaskOptions,
 }
 
-pub(crate) fn task_rows<'a>(
-    store: &ThingsStore,
-    rows: impl Iterator<Item = TaskRowSpec<'a>>,
-    id_prefix_len: usize,
-) -> AnyElement<'a> {
-    let rows = rows.collect::<Vec<_>>();
-    let context = task_list_context(store, &rows, id_prefix_len);
-    let items = rows.into_iter().map(|row| {
-        element! { TaskRow(task: row.task, options: row.options) }
-    });
-
-    element! {
-        ContextProvider(value: Context::owned(context)) {
-            #(items)
-        }
-    }
-    .into_any()
+pub(super) struct TaskLayoutContext {
+    pub id_width: usize,
+    pub task_id_len: usize,
+    pub checklist_id_len: usize,
 }
 
-/// Task IDs are unique across the store. Checklist IDs only need to be
-/// unique within their parent task, even when several tasks share a column.
-fn task_list_context(
-    store: &ThingsStore,
-    rows: &[TaskRowSpec],
-    min_width: usize,
-) -> TaskListContext {
-    if min_width == 0 {
-        return TaskListContext::default();
-    }
+// Task prefixes are shared across the group. Each checklist resolves its
+// own prefixes, but all visible rows share the same column width.
+pub(crate) fn task_rows<'a>(
+    rows: impl Iterator<Item = TaskRowSpec<'a>>,
+    task_id_len: usize,
+) -> impl Iterator<Item = AnyElement<'a>> {
+    let rows = rows
+        .map(|row| {
+            let length = row.checklist_id_len(task_id_len > 0);
+            (row, length)
+        })
+        .collect::<Vec<_>>();
 
-    let mut id_prefixes = HashMap::new();
+    let id_width = rows
+        .iter()
+        .map(|(_, len)| *len)
+        .fold(task_id_len, usize::max);
 
-    for row in rows {
-        let task = row.task;
-        if let Some(prefix) = store.short_ids.get(&task.uuid) {
-            id_prefixes.insert(task.uuid.clone(), prefix.clone());
+    rows.into_iter().map(move |(row, checklist_id_len)| {
+        let layout = TaskLayoutContext {
+            id_width,
+            task_id_len,
+            checklist_id_len,
+        };
+
+        let item = match row.task.item_type {
+            TaskType::Todo => element!(TaskItem(task: row.task, options: row.options)).into_any(),
+            TaskType::Project => {
+                element!(ProjectItem(project: row.task, options: row.options)).into_any()
+            }
+            _ => return element!(Fragment).into_any(),
+        };
+
+        element! {
+            ContextProvider(value: Context::owned(layout)) { #(item) }
+        }
+        .into_any()
+    })
+}
+
+impl TaskRowSpec<'_> {
+    fn checklist_id_len(&self, show_ids: bool) -> usize {
+        if !show_ids || !self.options.detailed || self.task.item_type != TaskType::Todo {
+            return 0;
         }
 
-        if !row.options.detailed
-            || task.item_type != TaskType::Todo
-            || task.checklist_items.is_empty()
-        {
-            continue;
-        }
-
-        let ids = task
+        let ids = self
+            .task
             .checklist_items
             .iter()
             .map(|item| item.uuid.clone())
             .collect::<Vec<_>>();
-        id_prefixes.extend(shortest_unique_prefixes(&ids));
-    }
-
-    let id_width = id_prefixes
-        .values()
-        .map(String::len)
-        .fold(min_width, usize::max);
-    TaskListContext {
-        id_width,
-        id_prefixes,
-    }
-}
-
-#[derive(Default, Props)]
-struct TaskRowProps<'a> {
-    task: Option<&'a Task>,
-    options: TaskOptions,
-}
-
-#[component]
-fn TaskRow<'a>(props: &TaskRowProps<'a>) -> impl Into<AnyElement<'a>> {
-    let Some(task) = props.task else {
-        return element!(Fragment).into_any();
-    };
-
-    match task.item_type {
-        TaskType::Todo => element! { TaskItem(task, options: props.options) }.into_any(),
-        TaskType::Project => {
-            element! { ProjectItem(project: task, options: props.options) }.into_any()
-        }
-        _ => element!(Fragment).into_any(),
+        longest_shortest_unique_prefix_len(&ids)
     }
 }

@@ -1,6 +1,10 @@
 use iocraft::prelude::*;
 
-use crate::{common::ICONS, store::ChecklistItem, ui::components::id::Id};
+use crate::{
+    common::ICONS,
+    store::ChecklistItem,
+    ui::components::{id::Id, tasks::TaskLayoutContext},
+};
 
 #[derive(Default, Props)]
 pub struct CheckListRowProps<'a> {
@@ -9,16 +13,17 @@ pub struct CheckListRowProps<'a> {
 }
 
 #[component]
-pub fn CheckListRow<'a>(props: &CheckListRowProps<'a>) -> impl Into<AnyElement<'a>> {
+pub fn CheckListRow<'a>(hooks: Hooks, props: &CheckListRowProps<'a>) -> impl Into<AnyElement<'a>> {
     let Some(item) = props.item else {
         return element!(Fragment).into_any();
     };
 
+    let layout = hooks.use_context::<TaskLayoutContext>();
     let connector = if props.is_last { "└╴" } else { "├╴" };
 
     element!(View {
         View(flex_direction: FlexDirection::Row, gap: 1) {
-            Id(id: &item.uuid)
+            Id(id: &item.uuid, length: layout.checklist_id_len, width: layout.id_width)
             Text(content: connector, color: Color::DarkGrey)
         }
         View(flex_direction: FlexDirection::Row, gap: 1) {

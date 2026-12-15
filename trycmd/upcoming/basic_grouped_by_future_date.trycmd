@@ -4,7 +4,7 @@ $ run.sh things3 --today-ts 1774396800 upcoming
 
   2099-01-05
     RT ▢ Prepare quarterly plan
-     S ▢ Send kickoff email
+    Sh ▢ Send kickoff email
 
   2099-01-07
     Rb ▢ Book team retro

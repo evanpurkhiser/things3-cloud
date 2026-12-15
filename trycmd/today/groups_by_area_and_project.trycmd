@@ -8,9 +8,9 @@ $ run.sh things3 --today-ts 1774396800 today
     AE ▢ Project-only task
 
   Cr ● Renovation
-     E ▢ Project task
+    Ee ▢ Project task
 
   By ◆ Home
-     D ▢ Area task
+    Dr ▢ Area task
 
 ```

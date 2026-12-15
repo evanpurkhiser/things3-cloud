@@ -8,7 +8,7 @@ use crate::{
         details_container::DetailsContainer,
         id::Id,
         task_line::TaskLine,
-        tasks::{TaskListContext, TaskOptions},
+        tasks::{TaskLayoutContext, TaskOptions},
     },
 };
 
@@ -19,14 +19,15 @@ pub struct TaskItemProps<'a> {
 }
 
 #[component]
-pub fn TaskItem<'a>(props: &TaskItemProps<'a>) -> impl Into<AnyElement<'a>> {
+pub fn TaskItem<'a>(hooks: Hooks, props: &TaskItemProps<'a>) -> impl Into<AnyElement<'a>> {
     let Some(task) = props.task else {
         return element!(Fragment).into_any();
     };
 
+    let layout = hooks.use_context::<TaskLayoutContext>();
     let summary = element! {
         View(flex_direction: FlexDirection::Row, gap: 1) {
-            Id(id: &task.uuid)
+            Id(id: &task.uuid, length: layout.task_id_len, width: layout.id_width)
             Text(content: checkbox_str(task), color: Color::DarkGrey)
             TaskLine(task, options: props.options)
         }
@@ -64,10 +65,8 @@ fn TaskDetails<'a>(hooks: Hooks, props: &TaskDetailsProps<'a>) -> impl Into<AnyE
     }
 
     let notes_view = (!notes.is_empty()).then(|| {
-        let id_column = hooks
-            .try_use_context::<TaskListContext>()
-            .filter(|context| context.id_width > 0)
-            .map(|context| element! { View(width: context.id_width as u32) {} });
+        let width = hooks.use_context::<TaskLayoutContext>().id_width;
+        let id_column = (width > 0).then(|| element! { View(width: width as u32) {} });
 
         element! {
             View(flex_direction: FlexDirection::Row, gap: 1) {

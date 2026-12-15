@@ -2,11 +2,11 @@
 $ run.sh things3 project Dx
 ◔ Release Plan (1/4)
 
-   L ▢ Draft announcement
-   7 ◼ Publish release notes
+  Lk ▢ Draft announcement
+  7W ◼ Publish release notes
 
   Quality Assurance
     DT ▢ Run regression suite
-     X ▢ Capture screenshots
+    XU ▢ Capture screenshots
 
 ```

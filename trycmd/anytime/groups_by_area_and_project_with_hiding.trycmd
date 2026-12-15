@@ -6,14 +6,14 @@ $ run.sh things3 --today-ts 1774396800 anytime
 
   Px ● Errands
     AE ▢ Project-only task 1
-     J ▢ Project-only task 2
+    JM ▢ Project-only task 2
 
   By ◆ Home
-     D ▢ Area task
+    Dr ▢ Area task
     Cr ● Renovation
-       E ▢ Project task 1
-       F ▢ Project task 2
-       G ▢ Project task 3
+      Ee ▢ Project task 1
+      Fe ▢ Project task 2
+      Gf ▢ Project task 3
       Hiding 1 more
 
 ```
