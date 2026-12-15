@@ -6,6 +6,7 @@ use crate::ids::ThingsId;
 pub struct IdProps<'a> {
     pub id: Option<&'a ThingsId>,
     pub length: usize,
+    pub width: usize,
 }
 
 #[component]
@@ -16,8 +17,12 @@ pub fn Id<'a>(props: &IdProps<'a>) -> impl Into<AnyElement<'a>> {
 
     let content: String = id.to_string().chars().take(props.length).collect();
 
+    let width = props.width.max(props.length) as u32;
+
     element! {
-        Text(content, color: Color::DarkGrey, wrap: TextWrap::NoWrap)
+        View(width, flex_direction: FlexDirection::Column) {
+            Text(content, align: TextAlign::Right, color: Color::DarkGrey, wrap: TextWrap::NoWrap)
+        }
     }
     .into_any()
 }
@@ -26,6 +31,14 @@ pub fn Id<'a>(props: &IdProps<'a>) -> impl Into<AnyElement<'a>> {
 mod tests {
     use super::*;
     use crate::ui::render_element_to_string;
+
+    #[test]
+    fn right_aligns_a_prefix_in_a_wider_column() {
+        let id = "A7h5eCi24RvAWKC3Hv3muf".parse::<ThingsId>().unwrap();
+        let mut row = element! { Id(id: &id, length: 2usize, width: 5usize) };
+
+        assert_eq!(render_element_to_string(&mut row, true), "   A7");
+    }
 
     #[test]
     fn only_visible_ids_take_space_in_a_row() {

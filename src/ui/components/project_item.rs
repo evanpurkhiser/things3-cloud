@@ -3,8 +3,11 @@ use iocraft::prelude::*;
 use crate::{
     store::Task,
     ui::components::{
-        details_container::DetailsContainer, id::Id, progress_badge::ProgressBadge,
-        task_line::TaskLine, tasks::TaskOptions,
+        details_container::DetailsContainer,
+        id::Id,
+        progress_badge::ProgressBadge,
+        task_line::TaskLine,
+        tasks::{TaskLayoutContext, TaskOptions},
     },
 };
 
@@ -12,15 +15,15 @@ use crate::{
 pub struct ProjectItemProps<'a> {
     pub project: Option<&'a Task>,
     pub options: TaskOptions,
-    pub id_prefix_len: usize,
 }
 
 #[component]
-pub fn ProjectItem<'a>(props: &ProjectItemProps<'a>) -> impl Into<AnyElement<'a>> {
+pub fn ProjectItem<'a>(hooks: Hooks, props: &ProjectItemProps<'a>) -> impl Into<AnyElement<'a>> {
     let Some(project) = props.project else {
         return element!(Fragment).into_any();
     };
 
+    let layout = hooks.use_context::<TaskLayoutContext>();
     let details = if props.options.detailed {
         element!(ProjectDetails(project: project)).into_any()
     } else {
@@ -29,7 +32,7 @@ pub fn ProjectItem<'a>(props: &ProjectItemProps<'a>) -> impl Into<AnyElement<'a>
 
     element! {
         View(flex_direction: FlexDirection::Row, gap: 1) {
-            Id(id: &project.uuid, length: props.id_prefix_len)
+            Id(id: &project.uuid, length: layout.task_id_len, width: layout.id_width)
             View(flex_direction: FlexDirection::Column) {
                 ProjectText(project: project, options: props.options)
                 #(details)

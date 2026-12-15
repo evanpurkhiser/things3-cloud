@@ -4,8 +4,11 @@ use crate::{
     common::ICONS,
     store::Task,
     ui::components::{
-        checklist::CheckList, details_container::DetailsContainer, id::Id, task_line::TaskLine,
-        tasks::TaskOptions,
+        checklist::CheckList,
+        details_container::DetailsContainer,
+        id::Id,
+        task_line::TaskLine,
+        tasks::{TaskLayoutContext, TaskOptions},
     },
 };
 
@@ -13,29 +16,22 @@ use crate::{
 pub struct TaskItemProps<'a> {
     pub task: Option<&'a Task>,
     pub options: TaskOptions,
-    pub id_prefix_len: usize,
 }
 
 #[component]
-pub fn TaskItem<'a>(props: &TaskItemProps<'a>) -> impl Into<AnyElement<'a>> {
+pub fn TaskItem<'a>(hooks: Hooks, props: &TaskItemProps<'a>) -> impl Into<AnyElement<'a>> {
     let Some(task) = props.task else {
         return element!(Fragment).into_any();
     };
 
-    let details = if props.options.detailed {
-        element! {
-            TaskDetails(task: task, id_prefix_len: props.id_prefix_len)
-        }
-        .into_any()
-    } else {
-        element!(Fragment).into_any()
-    };
+    let layout = hooks.use_context::<TaskLayoutContext>();
+    let details = props.options.detailed.then(|| element!(TaskDetails(task)));
 
     element! {
         View(flex_direction: FlexDirection::Row, gap: 1) {
-            Id(id: &task.uuid, length: props.id_prefix_len)
+            Id(id: &task.uuid, length: layout.task_id_len, width: layout.id_width)
             View(flex_direction: FlexDirection::Column) {
-                TaskText(task: task, options: props.options)
+                TaskText(task, options: props.options)
                 #(details)
             }
         }
@@ -67,7 +63,6 @@ fn TaskText<'a>(props: &TaskTextProps<'a>) -> impl Into<AnyElement<'a>> {
 #[derive(Default, Props)]
 struct TaskDetailProps<'a> {
     pub task: Option<&'a Task>,
-    pub id_prefix_len: usize,
 }
 
 #[component]
@@ -76,33 +71,24 @@ fn TaskDetails<'a>(props: &TaskDetailProps<'a>) -> impl Into<AnyElement<'a>> {
         return element!(Fragment).into_any();
     };
 
-    let show_ids = props.id_prefix_len > 0;
-    let note_text = task.notes.as_deref().unwrap_or("").trim();
+    let notes = task.notes.as_deref().unwrap_or("").trim();
+    let has_checklist = !task.checklist_items.is_empty();
 
-    let checklist_items = if task.checklist_items.is_empty() {
-        None
-    } else {
-        Some(task.checklist_items.as_slice())
-    };
-
-    if note_text.is_empty() && checklist_items.is_none() {
+    if notes.is_empty() && !has_checklist {
         return element!(Fragment).into_any();
     }
 
-    let note_text = if note_text.is_empty() {
-        element!(Fragment).into_any()
-    } else {
-        element!(Text(content: note_text, color: Color::DarkGrey)).into_any()
-    };
+    let notes = (!notes.is_empty()).then(|| element!(Text(content: notes, color: Color::DarkGrey)));
+    let checklist =
+        has_checklist.then(|| element!(CheckList(items: task.checklist_items.as_slice())));
 
     element! {
         DetailsContainer {
             View(flex_direction: FlexDirection::Column, gap: 1) {
-                #(note_text)
-                CheckList(items: checklist_items, show_ids, shift_left: true)
+                #(notes)
+                #(checklist)
             }
         }
-
     }
     .into_any()
 }
