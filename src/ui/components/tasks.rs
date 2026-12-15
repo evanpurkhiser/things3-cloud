@@ -3,9 +3,9 @@ use std::{collections::HashMap, sync::Arc};
 use iocraft::prelude::*;
 
 use crate::{
-    ids::matching::shortest_unique_prefixes,
+    ids::{ThingsId, matching::shortest_unique_prefixes},
     store::{Task, ThingsStore},
-    ui::components::{id::IdColumn, project_item::ProjectItem, task_item::TaskItem},
+    ui::components::{project_item::ProjectItem, task_item::TaskItem},
     wire::task::TaskType,
 };
 
@@ -16,6 +16,12 @@ pub struct TaskOptions {
     pub show_area: bool,
     pub show_today_markers: bool,
     pub show_staged_today_marker: bool,
+}
+
+#[derive(Default)]
+pub(super) struct TaskListContext {
+    pub id_width: usize,
+    pub id_prefixes: HashMap<ThingsId, String>,
 }
 
 #[derive(Default, Props)]
@@ -51,13 +57,13 @@ pub(crate) fn task_rows<'a>(
     id_prefix_len: usize,
 ) -> AnyElement<'a> {
     let rows = rows.collect::<Vec<_>>();
-    let column = task_id_column(store, &rows, id_prefix_len);
+    let context = task_list_context(store, &rows, id_prefix_len);
     let items = rows.into_iter().map(|row| {
         element! { TaskRow(task: row.task, options: row.options) }
     });
 
     element! {
-        ContextProvider(value: Context::owned(column)) {
+        ContextProvider(value: Context::owned(context)) {
             #(items)
         }
     }
@@ -66,17 +72,21 @@ pub(crate) fn task_rows<'a>(
 
 /// Task IDs are unique across the store. Checklist IDs only need to be
 /// unique within their parent task, even when several tasks share a column.
-fn task_id_column(store: &ThingsStore, rows: &[TaskRowSpec], min_width: usize) -> IdColumn {
-    let mut prefixes = HashMap::new();
-
+fn task_list_context(
+    store: &ThingsStore,
+    rows: &[TaskRowSpec],
+    min_width: usize,
+) -> TaskListContext {
     if min_width == 0 {
-        return IdColumn { width: 0, prefixes };
+        return TaskListContext::default();
     }
+
+    let mut id_prefixes = HashMap::new();
 
     for row in rows {
         let task = row.task;
         if let Some(prefix) = store.short_ids.get(&task.uuid) {
-            prefixes.insert(task.uuid.clone(), prefix.clone());
+            id_prefixes.insert(task.uuid.clone(), prefix.clone());
         }
 
         if !row.options.detailed
@@ -91,14 +101,17 @@ fn task_id_column(store: &ThingsStore, rows: &[TaskRowSpec], min_width: usize) -
             .iter()
             .map(|item| item.uuid.clone())
             .collect::<Vec<_>>();
-        prefixes.extend(shortest_unique_prefixes(&ids));
+        id_prefixes.extend(shortest_unique_prefixes(&ids));
     }
 
-    let width = prefixes
+    let id_width = id_prefixes
         .values()
         .map(String::len)
         .fold(min_width, usize::max);
-    IdColumn { width, prefixes }
+    TaskListContext {
+        id_width,
+        id_prefixes,
+    }
 }
 
 #[derive(Default, Props)]

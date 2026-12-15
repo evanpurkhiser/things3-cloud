@@ -1,13 +1,6 @@
-use std::collections::HashMap;
-
 use iocraft::prelude::*;
 
-use crate::ids::ThingsId;
-
-pub(super) struct IdColumn {
-    pub width: usize,
-    pub prefixes: HashMap<ThingsId, String>,
-}
+use crate::{ids::ThingsId, ui::components::tasks::TaskListContext};
 
 #[derive(Default, Props)]
 pub struct IdProps<'a> {
@@ -36,26 +29,28 @@ fn display_id(hooks: &Hooks, props: &IdProps) -> Option<(usize, String)> {
         return (length > 0).then(|| (length, id.to_string().chars().take(length).collect()));
     }
 
-    let column = hooks.try_use_context::<IdColumn>()?;
-    let prefix = column.prefixes.get(id)?;
+    let context = hooks.try_use_context::<TaskListContext>()?;
+    let prefix = context.id_prefixes.get(id)?;
 
-    Some((column.width, prefix.clone()))
+    Some((context.id_width, prefix.clone()))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use super::*;
     use crate::ui::render_element_to_string;
 
     #[test]
     fn aligns_a_resolved_prefix_in_the_id_column() {
         let id = "A7h5eCi24RvAWKC3Hv3muf".parse::<ThingsId>().unwrap();
-        let column = IdColumn {
-            width: 5,
-            prefixes: HashMap::from([(id.clone(), "A7".to_string())]),
+        let context = TaskListContext {
+            id_width: 5,
+            id_prefixes: HashMap::from([(id.clone(), "A7".to_string())]),
         };
         let mut row = element! {
-            ContextProvider(value: Context::owned(column)) {
+            ContextProvider(value: Context::owned(context)) {
                 Id(id: &id)
             }
         };
