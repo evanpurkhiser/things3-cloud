@@ -6,5 +6,6 @@ $ run.sh things3 --today-ts 1774396800 today --detailed
   MpkEe ├╴○ Confirm changelog
   MpkEh └╴○ Tag release commit
   Ab3xK ▢ Write docs
+      J └╴○ Check examples
 
 ```

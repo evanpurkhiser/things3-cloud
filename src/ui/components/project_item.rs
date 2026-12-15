@@ -12,7 +12,6 @@ use crate::{
 pub struct ProjectItemProps<'a> {
     pub project: Option<&'a Task>,
     pub options: TaskOptions,
-    pub id_prefix_len: usize,
 }
 
 #[component]
@@ -46,7 +45,7 @@ pub fn ProjectItem<'a>(props: &ProjectItemProps<'a>) -> impl Into<AnyElement<'a>
 
     element! {
         View(flex_direction: FlexDirection::Row, gap: 1) {
-            Id(id: &project.uuid, length: props.id_prefix_len)
+            Id(id: &project.uuid)
             #(body)
         }
     }

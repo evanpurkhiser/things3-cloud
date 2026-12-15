@@ -76,6 +76,34 @@ impl<'a> TaskRowSpec<'a> {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct TaskRowLayout {
+    pub id_width: usize,
+    pub checklist_id_width: usize,
+}
+
+impl TaskRowLayout {
+    /// Standalone items render without an ID column.
+    pub fn from_context(hooks: &Hooks) -> Self {
+        hooks
+            .try_use_context::<Self>()
+            .as_deref()
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub fn notes_indent(self) -> u32 {
+        match self.id_width {
+            0 => 0,
+            width => width as u32 + 1,
+        }
+    }
+
+    pub fn checklist_indent(self) -> u32 {
+        self.id_width.saturating_sub(self.checklist_id_width) as u32
+    }
+}
+
 #[derive(Default, Props)]
 struct TaskRowProps<'a> {
     spec: Option<TaskRowSpec<'a>>,
@@ -88,24 +116,27 @@ fn TaskRow<'a>(props: &TaskRowProps<'a>) -> impl Into<AnyElement<'a>> {
         return element!(Fragment).into_any();
     };
 
-    match spec.task.item_type {
+    let item = match spec.task.item_type {
         TaskType::Todo => element! {
-            TaskItem(
-                task: spec.task,
-                options: spec.options,
-                id_prefix_len: props.id_prefix_len,
-                checklist_prefix_len: spec.checklist_prefix_len,
-            )
+            TaskItem(task: spec.task, options: spec.options)
         }
         .into_any(),
         TaskType::Project => element! {
-            ProjectItem(
-                project: spec.task,
-                options: spec.options,
-                id_prefix_len: props.id_prefix_len,
-            )
+            ProjectItem(project: spec.task, options: spec.options)
         }
         .into_any(),
-        _ => element!(Fragment).into_any(),
+        _ => return element!(Fragment).into_any(),
+    };
+
+    let layout = TaskRowLayout {
+        id_width: props.id_prefix_len,
+        checklist_id_width: spec.checklist_prefix_len,
+    };
+
+    element! {
+        ContextProvider(value: Context::owned(layout)) {
+            #(item)
+        }
     }
+    .into_any()
 }

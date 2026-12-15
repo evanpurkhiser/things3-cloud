@@ -1,20 +1,24 @@
 use iocraft::prelude::*;
 
-use crate::ids::ThingsId;
+use crate::{ids::ThingsId, ui::components::tasks::TaskRowLayout};
 
 #[derive(Default, Props)]
 pub struct IdProps<'a> {
     pub id: Option<&'a ThingsId>,
-    pub length: usize,
+    pub length: Option<usize>,
 }
 
 #[component]
-pub fn Id<'a>(props: &IdProps<'a>) -> impl Into<AnyElement<'a>> {
-    let Some(id) = props.id.filter(|_| props.length > 0) else {
+pub fn Id<'a>(hooks: Hooks, props: &IdProps<'a>) -> impl Into<AnyElement<'a>> {
+    let length = props
+        .length
+        .unwrap_or_else(|| TaskRowLayout::from_context(&hooks).id_width);
+
+    let Some(id) = props.id.filter(|_| length > 0) else {
         return element!(Fragment).into_any();
     };
 
-    let content: String = id.to_string().chars().take(props.length).collect();
+    let content: String = id.to_string().chars().take(length).collect();
 
     element! {
         Text(content, color: Color::DarkGrey, wrap: TextWrap::NoWrap)
@@ -33,6 +37,7 @@ mod tests {
         let mut row = element! {
             View(flex_direction: FlexDirection::Row, gap: 1) {
                 Id(id: &id, length: 2usize)
+                Id(id: &id)
                 Id(id: &id, length: 0usize)
                 Id(length: 2usize)
                 Text(content: "Task")

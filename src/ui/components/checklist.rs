@@ -1,29 +1,30 @@
 use iocraft::prelude::*;
 
 use crate::{
-    ids::matching::longest_shortest_unique_prefix_len, store::ChecklistItem,
-    ui::components::checklist_item::CheckListRow,
+    ids::matching::longest_shortest_unique_prefix_len,
+    store::ChecklistItem,
+    ui::components::{checklist_item::CheckListRow, tasks::TaskRowLayout},
 };
 
 #[derive(Default, Props)]
 pub struct CheckListProps<'a> {
     pub items: Option<&'a [ChecklistItem]>,
-    pub id_prefix_len: usize,
 }
 
 #[component]
-pub fn CheckList<'a>(props: &CheckListProps<'a>) -> impl Into<AnyElement<'a>> {
+pub fn CheckList<'a>(hooks: Hooks, props: &CheckListProps<'a>) -> impl Into<AnyElement<'a>> {
     let Some(items) = props.items else {
         return element!(Fragment).into_any();
     };
 
+    let layout = TaskRowLayout::from_context(&hooks);
     let items = items.iter().enumerate().map(move |(i, item)| {
         let is_last = i == items.len() - 1;
-        element!(CheckListRow(item, id_prefix_len: props.id_prefix_len, is_last))
+        element!(CheckListRow(item, is_last))
     });
 
     element! {
-        View(flex_direction: FlexDirection::Column) {
+        View(flex_direction: FlexDirection::Column, padding_left: layout.checklist_indent()) {
             #(items)
         }
     }

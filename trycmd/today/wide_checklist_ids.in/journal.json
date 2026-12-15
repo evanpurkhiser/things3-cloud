@@ -15,6 +15,10 @@
     "MpkEhhp37fpryAKu8UXwzK": {
       "t": 0, "e": "ChecklistItem3",
       "p": {"tt": "Tag release commit", "ts": ["A7h5eCi24RvAWKC3Hv3muf"], "ix": 2}
+    },
+    "JFdhhhp37fpryAKu8UXwzK": {
+      "t": 0, "e": "ChecklistItem3",
+      "p": {"tt": "Check examples", "ts": ["Ab3xKj7NmPqRsTuVwXyZa2"], "ix": 1}
     }
   }
 ]
