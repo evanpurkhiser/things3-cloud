@@ -89,6 +89,28 @@ impl FromStr for ThingsId {
         if let Ok(uuid) = Uuid::parse_str(uuid_candidate) {
             return Ok(ThingsId(uuid_to_bytes(&uuid)));
         }
+
+        // The earliest Things clients used fixed, human-readable IDs for
+        // their built-in tags (e.g. `CC-Things-Tag-Office`) instead of
+        // UUIDs. Map each to a stable ID by hashing the string, so the same
+        // tag always resolves to the same entity.
+        if s.starts_with(LEGACY_TAG_PREFIX) && s.len() > LEGACY_TAG_PREFIX.len() {
+            let digest = Sha1::digest(s.as_bytes());
+            let mut bytes = [0u8; 16];
+            bytes.copy_from_slice(&digest[..16]);
+            return Ok(ThingsId(bytes));
+        }
+
+        // Recurring-task instances were keyed as `<UUID>-<YYYYMMDD>`, and
+        // deleted ones as `TOMBSTONE-<UUID>-<YYYYMMDD>`. Each is a distinct
+        // entity from the bare UUID, so hash the whole string.
+        if is_legacy_instance_id(s) {
+            let digest = Sha1::digest(s.to_uppercase().as_bytes());
+            let mut bytes = [0u8; 16];
+            bytes.copy_from_slice(&digest[..16]);
+            return Ok(ThingsId(bytes));
+        }
+
         if s.len() > 22 {
             return Err(ParseThingsIdError(s.to_owned()));
         }
@@ -139,6 +161,24 @@ impl fmt::Display for ParseThingsIdError {
 }
 
 impl std::error::Error for ParseThingsIdError {}
+
+/// Prefix of the fixed IDs that early Things clients gave built-in tags.
+const LEGACY_TAG_PREFIX: &str = "CC-Things-Tag-";
+
+/// Matches `<UUID>-<digits>` and `TOMBSTONE-<UUID>-<digits>`.
+fn is_legacy_instance_id(s: &str) -> bool {
+    let rest = s.strip_prefix("TOMBSTONE-").unwrap_or(s);
+    // A hyphenated UUID is 36 bytes, then `-`, then at least one digit.
+    let Some((uuid, suffix)) = rest.split_at_checked(36) else {
+        return false;
+    };
+    let Some(digits) = suffix.strip_prefix('-') else {
+        return false;
+    };
+    !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && Uuid::parse_str(uuid).is_ok()
+}
 
 const BASE58_ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
@@ -271,6 +311,46 @@ mod tests {
         let parsed: ThingsId = serde_json::from_str(&format!(r#""{LEGACY_ACTION_GROUP_ID}""#))
             .expect("deserialize legacy action-group ID");
         assert_eq!(parsed, LEGACY_UUID.parse().unwrap());
+    }
+
+    #[test]
+    fn parse_legacy_builtin_tag_ids() {
+        let office: ThingsId = "CC-Things-Tag-Office".parse().unwrap();
+        let again: ThingsId = "CC-Things-Tag-Office".parse().unwrap();
+        let important: ThingsId = "CC-Things-Tag-Important".parse().unwrap();
+        assert_eq!(office, again, "legacy tag IDs must map stably");
+        assert_ne!(office, important);
+        let reparsed: ThingsId = office.to_string().parse().unwrap();
+        assert_eq!(office, reparsed, "display form must round-trip");
+    }
+
+    #[test]
+    fn parse_legacy_instance_ids() {
+        let base: ThingsId = LEGACY_UUID.parse().unwrap();
+        let instance: ThingsId = format!("{LEGACY_UUID}-20190815").parse().unwrap();
+        let other_day: ThingsId = format!("{LEGACY_UUID}-20190816").parse().unwrap();
+        let tombstone: ThingsId = format!("TOMBSTONE-{LEGACY_UUID}-20190815")
+            .parse()
+            .unwrap();
+        assert_ne!(base, instance, "instance is a distinct entity");
+        assert_ne!(instance, other_day);
+        assert_ne!(instance, tombstone);
+        let lower: ThingsId = format!("{LEGACY_UUID_LOWER}-20190815").parse().unwrap();
+        assert_eq!(instance, lower, "case-insensitive like plain UUIDs");
+        let reparsed: ThingsId = instance.to_string().parse().unwrap();
+        assert_eq!(instance, reparsed);
+    }
+
+    #[test]
+    fn rejects_malformed_legacy_instance_ids() {
+        assert!(format!("{LEGACY_UUID}-").parse::<ThingsId>().is_err());
+        assert!(format!("{LEGACY_UUID}-2019x815").parse::<ThingsId>().is_err());
+        assert!(format!("TOMBSTONE-{LEGACY_UUID}").parse::<ThingsId>().is_err());
+    }
+
+    #[test]
+    fn rejects_bare_legacy_tag_prefix() {
+        assert!("CC-Things-Tag-".parse::<ThingsId>().is_err());
     }
 
     #[test]
