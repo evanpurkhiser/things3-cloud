@@ -1,19 +1,8 @@
-use std::sync::Arc;
-
-use anyhow::{Context as _, Result};
-use chrono::{DateTime, Utc};
-use iocraft::prelude::*;
+use anyhow::{Context, Result};
 
 use crate::{
     ids::ThingsId,
-    store::{RawState, ThingsStore, fold_item},
-    ui::{
-        components::{
-            mutation_result::MutationResult,
-            tasks::{TaskList, TaskOptions},
-        },
-        render_element_to_string,
-    },
+    store::{RawState, Task, ThingsStore, fold_item},
     wire::wire_object::WireItem,
 };
 
@@ -25,18 +14,13 @@ pub(super) struct TaskMutationPlan {
 }
 
 impl TaskMutationPlan {
-    pub fn render(
-        &self,
-        mut state: RawState,
-        today: DateTime<Utc>,
-        no_color: bool,
-        action: &str,
-        detail: Option<String>,
-    ) -> Result<String> {
+    pub fn projected_store(&self, mut state: RawState) -> ThingsStore {
         fold_item(self.changes.clone(), &mut state);
-        let store = Arc::new(ThingsStore::from_raw_state(&state));
-        let items = self
-            .ids
+        ThingsStore::from_raw_state(&state)
+    }
+
+    pub fn affected_tasks<'a>(&self, store: &'a ThingsStore) -> Result<Vec<&'a Task>> {
+        self.ids
             .iter()
             .map(|id| {
                 store
@@ -44,27 +28,6 @@ impl TaskMutationPlan {
                     .get(id)
                     .with_context(|| format!("Missing task {id} in projected state"))
             })
-            .collect::<Result<Vec<_>>>()?;
-        let id_prefix_len = store.unique_prefix_length(&self.ids);
-        let options = TaskOptions {
-            detailed: true,
-            show_project: true,
-            show_area: true,
-            show_today_markers: true,
-            ..Default::default()
-        };
-
-        let result = element! {
-            MutationResult(action, detail) {
-                TaskList(items, id_prefix_len, options)
-            }
-        };
-
-        let mut ui = element! {
-            ContextProvider(value: Context::owned(store.clone())) {
-                ContextProvider(value: Context::owned(today)) { #(result) }
-            }
-        };
-        Ok(render_element_to_string(&mut ui, no_color))
+            .collect()
     }
 }

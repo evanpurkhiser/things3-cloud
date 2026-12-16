@@ -1,8 +1,9 @@
-use std::{cmp::Reverse, collections::BTreeMap};
+use std::{cmp::Reverse, collections::BTreeMap, sync::Arc};
 
 use anyhow::Result;
 use chrono::{TimeZone, Utc};
 use clap::Args;
+use iocraft::prelude::*;
 use serde_json::json;
 
 use crate::{
@@ -10,6 +11,7 @@ use crate::{
     commands::{Command, mutation::TaskMutationPlan},
     common::{day_to_timestamp, parse_day, resolve_tag_ids, task6_note},
     store::{Task, ThingsStore},
+    ui::{render_element_to_string, views::task_mutation::TaskMutationView},
     wire::{
         task::{TaskProps, TaskStart, TaskStatus, TaskType},
         wire_object::{EntityType, WireObject},
@@ -454,13 +456,22 @@ impl Command for NewArgs {
             }
         };
 
-        let rendered = plan.render(state, ctx.today(), cli.no_color, "Created", None)?;
+        let store = Arc::new(plan.projected_store(state));
+        let items = plan.affected_tasks(&store)?;
 
         if let Err(e) = ctx.commit_changes(plan.changes, None) {
             eprintln!("Failed to create task: {e}");
             return Ok(());
         }
 
+        let mut ui = element! {
+            ContextProvider(value: Context::owned(store.clone())) {
+                ContextProvider(value: Context::owned(ctx.today())) {
+                    TaskMutationView(action: "Created", items)
+                }
+            }
+        };
+        let rendered = render_element_to_string(&mut ui, cli.no_color);
         writeln!(out, "{rendered}")?;
         Ok(())
     }

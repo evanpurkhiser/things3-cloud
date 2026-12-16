@@ -9,5 +9,6 @@ pub mod project;
 pub mod projects;
 pub mod someday;
 pub mod tags;
+pub mod task_mutation;
 pub mod today;
 pub mod upcoming;

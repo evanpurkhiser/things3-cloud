@@ -1,7 +1,11 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    sync::Arc,
+};
 
 use anyhow::Result;
 use clap::Args;
+use iocraft::prelude::*;
 
 use crate::{
     app::Cli,
@@ -9,6 +13,7 @@ use crate::{
     commands::{Command, TagDeltaArgs, mutation::TaskMutationPlan},
     common::{resolve_tag_ids, task6_note},
     store::ThingsStore,
+    ui::{render_element_to_string, views::task_mutation::TaskMutationView},
     wire::{
         checklist::{ChecklistItemPatch, ChecklistItemProps},
         notes::{StructuredTaskNotes, TaskNotes},
@@ -150,19 +155,22 @@ impl Command for EditArgs {
             return Ok(());
         }
 
-        let rendered = plan.render(
-            state,
-            ctx.today(),
-            cli.no_color,
-            "Edited",
-            Some(self.detail()),
-        )?;
+        let store = Arc::new(plan.projected_store(state));
+        let items = plan.affected_tasks(&store)?;
 
         if let Err(e) = ctx.commit_changes(plan.changes, None) {
             eprintln!("Failed to edit item: {e}");
             return Ok(());
         }
 
+        let mut ui = element! {
+            ContextProvider(value: Context::owned(store.clone())) {
+                ContextProvider(value: Context::owned(ctx.today())) {
+                    TaskMutationView(action: "Edited", detail: self.detail(), items)
+                }
+            }
+        };
+        let rendered = render_element_to_string(&mut ui, cli.no_color);
         writeln!(out, "{rendered}")?;
         Ok(())
     }
